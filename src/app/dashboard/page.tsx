@@ -20,6 +20,7 @@ import { SampleCaseSeeder } from "@/components/SampleCaseSeeder";
 import {
   getUserDashboardData,
   markNotificationsRead,
+  runMatchScanForReport,
 } from "@/services/data-client";
 import type { ItemReport, MatchRecord, NotificationItem } from "@/types";
 
@@ -34,6 +35,8 @@ export default function DashboardPage() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [scanningReportId, setScanningReportId] = useState<string | null>(null);
+  const [scanNotice, setScanNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -114,6 +117,34 @@ export default function DashboardPage() {
     await loadData();
   }
 
+  async function handleRescanReport(report: ItemReport) {
+    const session = getCallerSession();
+    if (!session) return;
+    setScanningReportId(report.id);
+    setScanNotice(null);
+    setError(null);
+    try {
+      const found = await runMatchScanForReport(session, report);
+      await loadData();
+      if (found.length > 0) {
+        setTab("matches");
+        setScanNotice(
+          `Found ${found.length} match(es) for ${report.title}!`
+        );
+      } else {
+        setScanNotice(
+          `No new opposite-user matches above threshold for "${report.title}" yet.`
+        );
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to scan matches."
+      );
+    } finally {
+      setScanningReportId(null);
+    }
+  }
+
   if (authLoading) {
     return (
       <div className="max-w-7xl mx-auto px-4 py-16 flex items-center justify-center">
@@ -174,6 +205,11 @@ export default function DashboardPage() {
       {error && (
         <div className="rounded-xl border border-[#DC2626]/30 bg-[#FEF2F2] p-4 text-sm text-[#DC2626]">
           {error}
+        </div>
+      )}
+      {scanNotice && (
+        <div className="rounded-xl border border-[#D97706]/30 bg-[#FEF3C7]/60 p-4 text-sm text-[#0F172A]">
+          {scanNotice}
         </div>
       )}
 
@@ -367,7 +403,32 @@ export default function DashboardPage() {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {myReports.map((r) => (
-                  <CaseCard key={r.id} report={r} />
+                  <CaseCard
+                    key={r.id}
+                    report={r}
+                    actionSlot={
+                      r.status !== "recovered" ? (
+                        <button
+                          type="button"
+                          disabled={scanningReportId === r.id}
+                          onClick={() => void handleRescanReport(r)}
+                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#F3EFE6] cursor-pointer disabled:opacity-60"
+                        >
+                          {scanningReportId === r.id ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#D97706]" />
+                              <span>Scanning AI Matches...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="h-3.5 w-3.5 text-[#D97706]" />
+                              <span>Scan for AI Matches</span>
+                            </>
+                          )}
+                        </button>
+                      ) : undefined
+                    }
+                  />
                 ))}
               </div>
             )

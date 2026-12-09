@@ -66,6 +66,11 @@ import type {
   UserProfile,
 } from "@/types";
 import { generateCaseNumber } from "@/utils/validation";
+import {
+  buildFallbackExplanation,
+  computeDeterministicSubScores,
+  computeWeightedScore,
+} from "@/utils/scoring";
 
 export interface CallerSession {
   uid: string;
@@ -302,6 +307,287 @@ async function createNotificationRecord(
   });
 }
 
+async function loadCandidateReports(
+  session: CallerSession,
+  report: ItemReport
+): Promise<ItemReport[]> {
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (!db) return [];
+    const oppType = report.type === "lost" ? "found" : "lost";
+    const oppSnap = await getDocs(
+      query(collection(db, "reports"), where("type", "==", oppType))
+    );
+    return oppSnap.docs
+      .map((d) => normalizeReport(d.id, d.data()))
+      .filter((r) => r.status !== "recovered");
+  }
+
+  const headers = await buildAuthHeaders(session);
+  const candRes = await fetch("/api/sandbox", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify({ action: "getReportForMatching", reportId: report.id }),
+  });
+  if (!candRes.ok) return [];
+  const candData = (await candRes.json()) as {
+    candidateReports?: ItemReport[];
+  };
+  return candData.candidateReports || [];
+}
+
+async function persistMatchAndNotify(
+  session: CallerSession,
+  matchInput: {
+    lostReportId: string;
+    foundReportId: string;
+    lostOwnerId: string;
+    foundOwnerId: string;
+    confidenceScore: number;
+    subScores: MatchRecord["subScores"];
+    explanation: string;
+    matchingMode: MatchRecord["matchingMode"];
+    verificationQuestions: string[];
+  }
+): Promise<MatchRecord | null> {
+  const now = new Date().toISOString();
+  const headers = await buildAuthHeaders(session);
+
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (!db) return null;
+
+    // Deduplicate against existing matches owned by caller
+    const existingSnap = await getDocs(
+      query(
+        collection(db, "matches"),
+        where("lostReportId", "==", matchInput.lostReportId)
+      )
+    );
+    const alreadyExists = existingSnap.docs.find(
+      (d) => (d.data() as MatchRecord).foundReportId === matchInput.foundReportId
+    );
+    if (alreadyExists) {
+      return normalizeMatch(alreadyExists.id, alreadyExists.data());
+    }
+  }
+
+  const matchRecord: MatchRecord = {
+    id: crypto.randomUUID(),
+    casePairCode: `M-${Math.floor(1000 + Math.random() * 9000)}`,
+    lostReportId: matchInput.lostReportId,
+    foundReportId: matchInput.foundReportId,
+    lostOwnerId: matchInput.lostOwnerId,
+    foundOwnerId: matchInput.foundOwnerId,
+    confidenceScore: matchInput.confidenceScore,
+    subScores: matchInput.subScores,
+    explanation: matchInput.explanation,
+    matchingMode: matchInput.matchingMode,
+    status: "candidate",
+    verificationQuestions: matchInput.verificationQuestions || [],
+    claimantAnswers: [],
+    advisoryEvaluation: null,
+    finderDecisionNote: null,
+    unlockedHandoffInstructions: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (db) {
+      const ts = Timestamp.fromDate(new Date(now));
+      await setDoc(doc(db, "matches", matchRecord.id), {
+        ...matchRecord,
+        createdAt: ts,
+        updatedAt: ts,
+      });
+      await updateDoc(doc(db, "reports", matchInput.lostReportId), {
+        status: "matched",
+        updatedAt: ts,
+      });
+      await updateDoc(doc(db, "reports", matchInput.foundReportId), {
+        status: "matched",
+        updatedAt: ts,
+      });
+    }
+  } else {
+    const res = await fetch("/api/sandbox", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ action: "createMatch", match: matchRecord }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { deduplicated?: boolean; matchId?: string };
+      if (data.deduplicated && data.matchId) {
+        return { ...matchRecord, id: data.matchId };
+      }
+    }
+  }
+
+  const pct = Math.round(matchRecord.confidenceScore * 100);
+  await Promise.all([
+    createNotificationRecord(session, {
+      userId: matchRecord.lostOwnerId,
+      type: "match_found",
+      title: `Potential ${pct}% Match Found`,
+      body: `Case ${matchRecord.casePairCode} matched your lost item report. Review explanations and start ownership verification.`,
+      relatedMatchId: matchRecord.id,
+      relatedReportId: matchRecord.lostReportId,
+    }),
+    createNotificationRecord(session, {
+      userId: matchRecord.foundOwnerId,
+      type: "match_found",
+      title: `Potential ${pct}% Match Found`,
+      body: `Case ${matchRecord.casePairCode} matched a found item you reported. Wait for the claimant to verify ownership.`,
+      relatedMatchId: matchRecord.id,
+      relatedReportId: matchRecord.foundReportId,
+    }),
+  ]);
+
+  return matchRecord;
+}
+
+export async function runMatchScanForReport(
+  session: CallerSession,
+  report: ItemReport,
+  explicitCandidates?: ItemReport[]
+): Promise<MatchRecord[]> {
+  const headers = await buildAuthHeaders(session);
+  const candidateReports =
+    explicitCandidates || (await loadCandidateReports(session, report));
+
+  if (candidateReports.length === 0) return [];
+
+  const matchRes = await fetch("/api/match", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify({
+      sourceReport: report,
+      candidateReports,
+    }),
+  });
+
+  if (!matchRes.ok) return [];
+
+  const matchData = (await matchRes.json()) as {
+    matches?: Array<{
+      lostReportId: string;
+      foundReportId: string;
+      lostOwnerId: string;
+      foundOwnerId: string;
+      confidenceScore: number;
+      subScores: MatchRecord["subScores"];
+      explanation: string;
+      matchingMode: MatchRecord["matchingMode"];
+      verificationQuestions: string[];
+    }>;
+  };
+
+  const createdMatches: MatchRecord[] = [];
+  for (const m of matchData.matches || []) {
+    const saved = await persistMatchAndNotify(session, m);
+    if (saved) createdMatches.push(saved);
+  }
+  return createdMatches;
+}
+
+export async function claimFoundReportDirectly(
+  session: CallerSession,
+  foundReport: ItemReport,
+  claimDetails: {
+    description: string;
+    locationArea: string;
+    locationLandmark: string;
+  }
+): Promise<{ match: MatchRecord }> {
+  if (foundReport.type !== "found") {
+    throw new Error("Only found item listings can be claimed.");
+  }
+  if (foundReport.ownerId === session.uid) {
+    throw new Error(
+      "You cannot claim your own found report. Switch to Demo Seeker or another account to test ownership verification."
+    );
+  }
+
+  const now = new Date().toISOString();
+  const headers = await buildAuthHeaders(session);
+
+  const lostReport: ItemReport = {
+    id: crypto.randomUUID(),
+    caseNumber: generateCaseNumber("lost"),
+    type: "lost",
+    ownerId: session.uid,
+    ownerName: session.displayName,
+    title: foundReport.title,
+    category: foundReport.category,
+    description: claimDetails.description.trim(),
+    imageUrl: null,
+    extractedAttributes: {
+      colors: foundReport.extractedAttributes.colors,
+      material: foundReport.extractedAttributes.material,
+      brandOrModel: foundReport.extractedAttributes.brandOrModel,
+      distinguishingMarks: [],
+      summary: claimDetails.description.trim(),
+      extractionMode: "manual",
+    },
+    eventDate: foundReport.eventDate,
+    locationArea: claimDetails.locationArea.trim(),
+    locationLandmark: claimDetails.locationLandmark.trim(),
+    status: "active",
+    sealedClues: null,
+    verificationQuestions: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (!db) throw new Error("Firestore is unavailable.");
+    const nowTs = Timestamp.fromDate(new Date(now));
+    await setDoc(doc(db, "reports", lostReport.id), {
+      ...lostReport,
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    });
+  } else {
+    const saveRes = await fetch("/api/sandbox", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ action: "createReport", report: lostReport }),
+    });
+    if (!saveRes.ok) {
+      const errData = (await saveRes.json()) as { error?: string };
+      throw new Error(errData.error || "Failed to save claim report.");
+    }
+  }
+
+  const created = await runMatchScanForReport(session, lostReport, [foundReport]);
+  if (created.length > 0) {
+    return { match: created[0] };
+  }
+
+  // Honest baseline evaluation when explicit user claim scores below candidateMin threshold
+  const subScores = computeDeterministicSubScores(lostReport, foundReport);
+  const honestScore = computeWeightedScore(subScores);
+  const saved = await persistMatchAndNotify(session, {
+    lostReportId: lostReport.id,
+    foundReportId: foundReport.id,
+    lostOwnerId: lostReport.ownerId,
+    foundOwnerId: foundReport.ownerId,
+    confidenceScore: honestScore,
+    subScores,
+    explanation: buildFallbackExplanation(lostReport, foundReport, subScores),
+    matchingMode: "deterministic-fallback",
+    verificationQuestions: foundReport.verificationQuestions || [],
+  });
+
+  if (!saved) {
+    throw new Error("Could not initialize ownership verification match.");
+  }
+  return { match: saved };
+}
+
 export async function createReportAndRunMatching(
   session: CallerSession,
   input: CreateReportInput
@@ -369,8 +655,6 @@ export async function createReportAndRunMatching(
     updatedAt: now,
   };
 
-  let candidateReports: ItemReport[] = [];
-
   if (isFirebaseConfigured()) {
     const db = getFirebaseDb();
     if (!db) throw new Error("Firestore is unavailable.");
@@ -391,14 +675,6 @@ export async function createReportAndRunMatching(
         }
       );
     }
-
-    const oppType = report.type === "lost" ? "found" : "lost";
-    const oppSnap = await getDocs(
-      query(collection(db, "reports"), where("type", "==", oppType))
-    );
-    candidateReports = oppSnap.docs
-      .map((d) => normalizeReport(d.id, d.data()))
-      .filter((r) => r.status !== "recovered");
   } else {
     const saveRes = await fetch("/api/sandbox", {
       method: "POST",
@@ -413,121 +689,9 @@ export async function createReportAndRunMatching(
       const errData = (await saveRes.json()) as { error?: string };
       throw new Error(errData.error || "Failed to save report.");
     }
-
-    const candRes = await fetch("/api/sandbox", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify({ action: "getReportForMatching", reportId: report.id }),
-    });
-    if (candRes.ok) {
-      const candData = (await candRes.json()) as {
-        candidateReports?: ItemReport[];
-      };
-      candidateReports = candData.candidateReports || [];
-    }
   }
 
-  // Run Two-Stage AI / Deterministic Matching Engine
-  const matchRes = await fetch("/api/match", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify({
-      sourceReport: report,
-      candidateReports,
-    }),
-  });
-
-  if (!matchRes.ok) {
-    return { report, createdMatches: [] };
-  }
-
-  const matchData = (await matchRes.json()) as {
-    matches?: Array<{
-      lostReportId: string;
-      foundReportId: string;
-      lostOwnerId: string;
-      foundOwnerId: string;
-      confidenceScore: number;
-      subScores: MatchRecord["subScores"];
-      explanation: string;
-      matchingMode: MatchRecord["matchingMode"];
-      verificationQuestions: string[];
-    }>;
-  };
-
-  const createdMatches: MatchRecord[] = [];
-
-  for (const m of matchData.matches || []) {
-    const matchRecord: MatchRecord = {
-      id: crypto.randomUUID(),
-      casePairCode: `M-${Math.floor(1000 + Math.random() * 9000)}`,
-      lostReportId: m.lostReportId,
-      foundReportId: m.foundReportId,
-      lostOwnerId: m.lostOwnerId,
-      foundOwnerId: m.foundOwnerId,
-      confidenceScore: m.confidenceScore,
-      subScores: m.subScores,
-      explanation: m.explanation,
-      matchingMode: m.matchingMode,
-      status: "candidate",
-      verificationQuestions: m.verificationQuestions || [],
-      claimantAnswers: [],
-      advisoryEvaluation: null,
-      finderDecisionNote: null,
-      unlockedHandoffInstructions: null,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    if (isFirebaseConfigured()) {
-      const db = getFirebaseDb();
-      if (db) {
-        const ts = Timestamp.fromDate(new Date(now));
-        await setDoc(doc(db, "matches", matchRecord.id), {
-          ...matchRecord,
-          createdAt: ts,
-          updatedAt: ts,
-        });
-        await updateDoc(doc(db, "reports", m.lostReportId), {
-          status: "matched",
-          updatedAt: ts,
-        });
-        await updateDoc(doc(db, "reports", m.foundReportId), {
-          status: "matched",
-          updatedAt: ts,
-        });
-      }
-    } else {
-      await fetch("/api/sandbox", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...headers },
-        body: JSON.stringify({ action: "createMatch", match: matchRecord }),
-      });
-    }
-
-    createdMatches.push(matchRecord);
-
-    const pct = Math.round(matchRecord.confidenceScore * 100);
-    await Promise.all([
-      createNotificationRecord(session, {
-        userId: matchRecord.lostOwnerId,
-        type: "match_found",
-        title: `Potential ${pct}% Match Found`,
-        body: `Case ${matchRecord.casePairCode} matched your lost item report. Review explanations and start ownership verification.`,
-        relatedMatchId: matchRecord.id,
-        relatedReportId: matchRecord.lostReportId,
-      }),
-      createNotificationRecord(session, {
-        userId: matchRecord.foundOwnerId,
-        type: "match_found",
-        title: `Potential ${pct}% Match Found`,
-        body: `Case ${matchRecord.casePairCode} matched a found item you reported. Wait for the claimant to verify ownership.`,
-        relatedMatchId: matchRecord.id,
-        relatedReportId: matchRecord.foundReportId,
-      }),
-    ]);
-  }
-
+  const createdMatches = await runMatchScanForReport(session, report);
   return { report, createdMatches };
 }
 

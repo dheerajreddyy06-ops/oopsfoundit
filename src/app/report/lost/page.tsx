@@ -1,14 +1,17 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Search } from "lucide-react";
+import { ArrowRight, Loader2, MapPin, Search, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { ImageUploadExtractor } from "@/components/ImageUploadExtractor";
 import { ITEM_CATEGORIES } from "@/config/matching";
-import { createReportAndRunMatching } from "@/services/data-client";
-import type { ExtractedAttributes, ItemCategory } from "@/types";
+import {
+  createReportAndRunMatching,
+  listPublicReports,
+} from "@/services/data-client";
+import type { ExtractedAttributes, ItemCategory, ItemReport } from "@/types";
 
 export default function ReportLostPage() {
   const router = useRouter();
@@ -34,6 +37,29 @@ export default function ReportLostPage() {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [existingFound, setExistingFound] = useState<ItemReport[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    listPublicReports()
+      .then((items) => {
+        if (!active) return;
+        setExistingFound(
+          items
+            .filter(
+              (r) =>
+                r.type === "found" &&
+                r.status !== "recovered" &&
+                r.ownerId !== user?.uid
+            )
+            .slice(0, 3)
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?.uid]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -110,6 +136,56 @@ export default function ReportLostPage() {
         <div className="rounded-xl border border-[#DC2626]/30 bg-[#FEF2F2] p-4 text-sm text-[#DC2626]">
           {error}
         </div>
+      )}
+
+      {existingFound.length > 0 && (
+        <section className="rounded-xl border border-[#D97706]/30 bg-[#F3EFE6]/70 p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-[11px] font-mono uppercase tracking-wider text-[#B45309]">
+                Quick Check Before Filing
+              </span>
+              <h2 className="font-serif text-xl font-semibold text-[#0F172A]">
+                Already Found in the Community?
+              </h2>
+            </div>
+            <Link
+              href="/explore"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#B45309] hover:text-[#0F172A]"
+            >
+              <span>Browse All Found Listings</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {existingFound.map((item) => (
+              <div
+                key={item.id}
+                className="rounded-lg border border-[#E7E2D8] bg-white p-3 flex flex-col justify-between gap-2"
+              >
+                <div>
+                  <span className="text-[10px] font-mono text-[#B45309]">
+                    {item.caseNumber} • {item.category}
+                  </span>
+                  <p className="font-serif text-sm font-semibold text-[#0F172A] line-clamp-1">
+                    {item.title}
+                  </p>
+                  <p className="text-[11px] text-[#475569] inline-flex items-center gap-1 mt-0.5">
+                    <MapPin className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{item.locationArea}</span>
+                  </p>
+                </div>
+                <Link
+                  href="/explore"
+                  className="inline-flex items-center justify-center gap-1 rounded-md bg-[#D97706] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#B45309]"
+                >
+                  <ShieldCheck className="h-3 w-3" />
+                  <span>Claim &amp; Verify</span>
+                </Link>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6">
