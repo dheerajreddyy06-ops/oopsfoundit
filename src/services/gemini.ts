@@ -19,6 +19,9 @@ import { normalizeCategory } from "@/utils/validation";
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return null;
+  if (process.env.GEMINI_USE_VERTEX === "true") {
+    return new GoogleGenAI({ vertexai: true, apiKey });
+  }
   return new GoogleGenAI({ apiKey });
 }
 
