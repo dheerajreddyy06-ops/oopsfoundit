@@ -1,3 +1,6 @@
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
 import { put } from "@vercel/blob";
 import { validateImageUpload } from "@/utils/validation";
 
@@ -5,13 +8,20 @@ export interface StoredImageResult {
   url: string;
   pathname: string;
   size: number;
-  storageMode: "vercel-blob" | "local-inline";
+  storageMode: "vercel-blob" | "local-disk";
+}
+
+function getExtensionForMime(mimeType: string): string {
+  if (mimeType === "image/png") return "png";
+  if (mimeType === "image/webp") return "webp";
+  return "jpg";
 }
 
 /**
  * Uploads an item photograph through the unified storage adapter.
  * Primary: Vercel Blob when BLOB_READ_WRITE_TOKEN is configured.
- * Fallback: Validated inline Data URL for local development before Blob token is linked.
+ * Fallback: Stores validated bytes in gitignored `.local-uploads/` and returns a short
+ * `/api/local-media/<filename>` URL that satisfies Firestore media URL length & regex rules.
  */
 export async function uploadItemImage(
   file: File
@@ -22,7 +32,8 @@ export async function uploadItemImage(
   }
 
   const blobToken = process.env.BLOB_READ_WRITE_TOKEN?.trim();
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || "item.jpg";
+  const safeName =
+    file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 60) || "item.jpg";
   const pathname = `casefiles/${Date.now()}-${safeName}`;
 
   if (blobToken) {
@@ -38,14 +49,17 @@ export async function uploadItemImage(
     };
   }
 
-  // Local development fallback when BLOB_READ_WRITE_TOKEN is not yet connected
-  const arrayBuffer = await file.arrayBuffer();
-  const base64 = Buffer.from(arrayBuffer).toString("base64");
-  const dataUrl = `data:${file.type};base64,${base64}`;
+  const ext = getExtensionForMime(file.type);
+  const localFilename = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+  const uploadDir = path.join(process.cwd(), ".local-uploads");
+  await fs.mkdir(uploadDir, { recursive: true });
+  const bytes = Buffer.from(await file.arrayBuffer());
+  await fs.writeFile(path.join(uploadDir, localFilename), bytes);
+
   return {
-    url: dataUrl,
-    pathname,
+    url: `/api/local-media/${localFilename}`,
+    pathname: localFilename,
     size: file.size,
-    storageMode: "local-inline",
+    storageMode: "local-disk",
   };
 }

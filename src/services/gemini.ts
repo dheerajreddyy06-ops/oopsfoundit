@@ -1,3 +1,5 @@
+import fs from "node:fs/promises";
+import path from "node:path";
 import { GoogleGenAI } from "@google/genai";
 import { DEFAULT_GEMINI_MODEL, ITEM_CATEGORIES } from "@/config/matching";
 import type {
@@ -74,6 +76,18 @@ export async function analyzeItemImage(
         mimeType = match[1];
         base64Data = match[2];
       }
+    } else if (imageInput.startsWith("/api/local-media/")) {
+      const safeName = path.basename(imageInput);
+      const lower = safeName.toLowerCase();
+      mimeType = lower.endsWith(".png")
+        ? "image/png"
+        : lower.endsWith(".webp")
+          ? "image/webp"
+          : "image/jpeg";
+      const buf = await fs.readFile(
+        path.join(process.cwd(), ".local-uploads", safeName)
+      );
+      base64Data = buf.toString("base64");
     } else if (imageInput.startsWith("http://") || imageInput.startsWith("https://")) {
       const res = await fetch(imageInput);
       if (!res.ok) throw new Error("Unable to fetch stored image for analysis.");
