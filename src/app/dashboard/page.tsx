@@ -10,7 +10,6 @@ import {
   Loader2,
   PlusCircle,
   Search,
-  ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
@@ -24,7 +23,61 @@ import {
 } from "@/services/data-client";
 import type { ItemReport, MatchRecord, NotificationItem } from "@/types";
 
-type DashTab = "matches" | "reports" | "verification" | "notifications";
+type DashTab = "matches" | "reports" | "notifications";
+
+function getFriendlyStatus(match: MatchRecord, isFinder: boolean) {
+  if (match.status === "recovered") {
+    return {
+      label: "Returned",
+      cls: "bg-[#ECFDF5] text-[#059669] border-[#059669]/30",
+      cta: "View Summary",
+    };
+  }
+  if (match.status === "verified") {
+    return {
+      label: "Pickup Ready",
+      cls: "bg-[#ECFDF5] text-[#059669] border-[#059669]/30",
+      cta: "View Pickup & Mark Returned",
+    };
+  }
+  if (match.status === "verification_submitted") {
+    return isFinder
+      ? {
+          label: "Action Needed: Review Answer",
+          cls: "bg-[#FEF3C7] text-[#B45309] border-[#D97706]/40",
+          cta: "Review & Confirm Owner",
+        }
+      : {
+          label: "Waiting for Finder",
+          cls: "bg-[#FAF8F5] text-[#475569] border-[#E7E2D8]",
+          cta: "Check Status",
+        };
+  }
+  if (match.status === "rejected") {
+    return isFinder
+      ? {
+          label: "Declined",
+          cls: "bg-[#FEF2F2] text-[#DC2626] border-[#DC2626]/30",
+          cta: "View Details",
+        }
+      : {
+          label: "Try Answering Again",
+          cls: "bg-[#FEF3C7] text-[#B45309] border-[#D97706]/40",
+          cta: "Answer Question",
+        };
+  }
+  return isFinder
+    ? {
+        label: "Waiting for Owner Answer",
+        cls: "bg-[#FAF8F5] text-[#475569] border-[#E7E2D8]",
+        cta: "View Match",
+      }
+    : {
+        label: "Action Needed: Verify Ownership",
+        cls: "bg-[#FEF3C7] text-[#B45309] border-[#D97706]/40",
+        cta: "Answer Security Question",
+      };
+}
 
 export default function DashboardPage() {
   const { user, loading: authLoading, getCallerSession, refreshNotifications } =
@@ -41,13 +94,10 @@ export default function DashboardPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const t = params.get("tab");
-    if (
-      t === "matches" ||
-      t === "reports" ||
-      t === "verification" ||
-      t === "notifications"
-    ) {
+    if (t === "matches" || t === "reports" || t === "notifications") {
       setTab(t);
+    } else if (t === "verification") {
+      setTab("matches");
     }
   }, []);
 
@@ -67,7 +117,7 @@ export default function DashboardPage() {
       await refreshNotifications();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Unable to load dashboard data."
+        err instanceof Error ? err.message : "Unable to load your activity."
       );
     } finally {
       setLoading(false);
@@ -89,17 +139,6 @@ export default function DashboardPage() {
   const myReports = useMemo(
     () => reports.filter((r) => r.ownerId === user?.uid),
     [reports, user?.uid]
-  );
-
-  const verificationQueue = useMemo(
-    () =>
-      matches.filter(
-        (m) =>
-          m.status === "verification_requested" ||
-          m.status === "verification_submitted" ||
-          m.status === "verified"
-      ),
-    [matches]
   );
 
   const unreadNotifs = useMemo(
@@ -128,18 +167,14 @@ export default function DashboardPage() {
       await loadData();
       if (found.length > 0) {
         setTab("matches");
-        setScanNotice(
-          `Found ${found.length} match(es) for ${report.title}!`
-        );
+        setScanNotice(`Found ${found.length} match(es) for ${report.title}!`);
       } else {
         setScanNotice(
-          `No new opposite-user matches above threshold for "${report.title}" yet.`
+          `No new matches found for "${report.title}" yet. Check again later or browse community items.`
         );
       }
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to scan matches."
-      );
+      setError(err instanceof Error ? err.message : "Failed to scan matches.");
     } finally {
       setScanningReportId(null);
     }
@@ -155,18 +190,18 @@ export default function DashboardPage() {
 
   if (!user) {
     return (
-      <div className="max-w-2xl mx-auto px-4 py-16 text-center space-y-4">
+      <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
         <h1 className="font-serif text-3xl font-semibold text-[#0F172A]">
-          Sign in to open your Detective Dashboard
+          Sign in to see your activity
         </h1>
         <p className="text-sm text-[#475569]">
-          Track your lost and found reports, inspect AI match confidence explanations, and manage private ownership verification.
+          Track your lost and found posts, answer security questions, and view pickup details.
         </p>
         <Link
           href="/auth"
           className="inline-flex rounded-lg bg-[#0F172A] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1E293B]"
         >
-          Sign In or Enter Demo Workspace
+          Sign In or Try Demo
         </Link>
       </div>
     );
@@ -176,11 +211,11 @@ export default function DashboardPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <span className="text-xs font-mono uppercase tracking-wider text-[#B45309]">
-            Detective Workspace • {user.displayName}
+          <span className="text-xs font-medium text-[#B45309]">
+            Signed in as {user.displayName}
           </span>
-          <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#0F172A] mt-1">
-            Casefiles &amp; Match Console
+          <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#0F172A] mt-0.5">
+            My Activity
           </h1>
         </div>
 
@@ -190,14 +225,14 @@ export default function DashboardPage() {
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97706] px-4 py-2 text-xs font-semibold text-white hover:bg-[#B45309]"
           >
             <Search className="h-3.5 w-3.5" />
-            <span>Report Lost</span>
+            <span>I Lost Something</span>
           </Link>
           <Link
             href="/report/found"
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F172A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E293B]"
           >
             <PlusCircle className="h-3.5 w-3.5" />
-            <span>Report Found</span>
+            <span>I Found Something</span>
           </Link>
         </div>
       </div>
@@ -214,32 +249,25 @@ export default function DashboardPage() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Main Column (~68%) */}
         <div className="lg:col-span-8 space-y-5">
-          {/* Tabs */}
+          {/* 3 Simple Tabs */}
           <div className="flex flex-wrap gap-1.5 border-b border-[#E7E2D8] pb-3">
             {[
               {
                 id: "matches" as const,
-                label: "Potential Matches",
+                label: "Matches",
                 count: matches.length,
                 icon: Sparkles,
               },
               {
                 id: "reports" as const,
-                label: "My Reports",
+                label: "My Posts",
                 count: myReports.length,
                 icon: FileText,
               },
               {
-                id: "verification" as const,
-                label: "Verification Queue",
-                count: verificationQueue.length,
-                icon: ShieldCheck,
-              },
-              {
                 id: "notifications" as const,
-                label: "Notifications",
+                label: "Alerts",
                 count: unreadNotifs.length,
                 icon: Bell,
               },
@@ -278,125 +306,118 @@ export default function DashboardPage() {
               {[1, 2].map((n) => (
                 <div
                   key={n}
-                  className="h-52 rounded-xl border border-[#E7E2D8] bg-white animate-pulse"
+                  className="h-48 rounded-xl border border-[#E7E2D8] bg-white animate-pulse"
                 />
               ))}
             </div>
-          ) : tab === "matches" || tab === "verification" ? (
-            (() => {
-              const list = tab === "matches" ? matches : verificationQueue;
-              if (list.length === 0) {
-                return (
-                  <div className="rounded-xl border border-[#E7E2D8] bg-white p-10 text-center space-y-3">
-                    <p className="font-serif text-xl text-[#0F172A]">
-                      {tab === "matches"
-                        ? "No matches detected for your reports yet."
-                        : "No active ownership verifications right now."}
-                    </p>
-                    <p className="text-sm text-[#475569] max-w-md mx-auto">
-                      Submit a matching Lost or Found report—or switch between Demo Finder and Demo Seeker to test the complete matching &amp; verification workflow.
-                    </p>
-                  </div>
-                );
-              }
-              return (
-                <div className="space-y-4">
-                  {list.map((match) => {
-                    const lost = reportById.get(match.lostReportId);
-                    const found = reportById.get(match.foundReportId);
-                    const isFinder = match.foundOwnerId === user.uid;
+          ) : tab === "matches" ? (
+            matches.length === 0 ? (
+              <div className="rounded-xl border border-[#E7E2D8] bg-white p-10 text-center space-y-3">
+                <p className="font-serif text-xl text-[#0F172A]">
+                  No matches yet
+                </p>
+                <p className="text-sm text-[#475569] max-w-md mx-auto">
+                  Post a lost or found item, or browse existing items and click{" "}
+                  <strong>This Is Mine</strong>.
+                </p>
+                <Link
+                  href="/explore"
+                  className="inline-flex rounded-lg bg-[#D97706] px-4 py-2 text-xs font-semibold text-white"
+                >
+                  Browse Items
+                </Link>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {matches.map((match) => {
+                  const lost = reportById.get(match.lostReportId);
+                  const found = reportById.get(match.foundReportId);
+                  const isFinder = match.foundOwnerId === user.uid;
+                  const statusInfo = getFriendlyStatus(match, isFinder);
 
-                    return (
-                      <article
-                        key={match.id}
-                        className="rounded-xl border border-[#E7E2D8] bg-white p-5 space-y-4 shadow-xs"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7E2D8] pb-3">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-semibold text-[#0F172A] bg-[#F3EFE6] px-2.5 py-1 rounded-md">
-                              {match.casePairCode || `M-${match.id.slice(0, 5).toUpperCase()}`}
-                            </span>
-                            <span className="text-xs font-medium text-[#475569]">
-                              Role: {isFinder ? "Finder (Verifier)" : "Seeker (Claimant)"}
-                            </span>
-                          </div>
-                          <span className="rounded-md border border-[#E7E2D8] bg-[#FAF8F5] px-2.5 py-1 text-xs font-mono capitalize text-[#0F172A]">
-                            {match.status.replace("_", " ")}
+                  return (
+                    <article
+                      key={match.id}
+                      className="rounded-xl border border-[#E7E2D8] bg-white p-5 space-y-4 shadow-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7E2D8] pb-3">
+                        <span className="text-xs font-semibold text-[#475569]">
+                          {isFinder
+                            ? "You found this item"
+                            : "You are claiming this item"}
+                        </span>
+                        <span
+                          className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${statusInfo.cls}`}
+                        >
+                          {statusInfo.label}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] p-3">
+                          <span className="text-[10px] font-mono font-bold uppercase text-[#D97706]">
+                            LOST POST
                           </span>
+                          <p className="font-serif font-semibold text-[#0F172A] mt-0.5">
+                            {lost?.title || "Lost Item"}
+                          </p>
+                          <p className="text-xs text-[#475569] mt-0.5">
+                            {lost?.locationArea}
+                          </p>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div className="rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] p-3">
-                            <span className="text-[10px] font-mono font-bold uppercase text-[#D97706]">
-                              LOST REPORT
-                            </span>
-                            <p className="font-serif font-semibold text-[#0F172A] mt-0.5">
-                              {lost?.title || "Lost Item Report"}
-                            </p>
-                            <p className="text-xs text-[#475569] mt-0.5">
-                              {lost?.locationArea}
-                              {lost?.locationLandmark ? ` • ${lost.locationLandmark}` : ""}
-                            </p>
-                          </div>
-
-                          <div className="rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] p-3">
-                            <span className="text-[10px] font-mono font-bold uppercase text-[#0F172A]">
-                              FOUND REPORT
-                            </span>
-                            <p className="font-serif font-semibold text-[#0F172A] mt-0.5">
-                              {found?.title || "Found Item Report"}
-                            </p>
-                            <p className="text-xs text-[#475569] mt-0.5">
-                              {found?.locationArea}
-                              {found?.locationLandmark ? ` • ${found.locationLandmark}` : ""}
-                            </p>
-                          </div>
+                        <div className="rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] p-3">
+                          <span className="text-[10px] font-mono font-bold uppercase text-[#0F172A]">
+                            FOUND POST
+                          </span>
+                          <p className="font-serif font-semibold text-[#0F172A] mt-0.5">
+                            {found?.title || "Found Item"}
+                          </p>
+                          <p className="text-xs text-[#475569] mt-0.5">
+                            {found?.locationArea}
+                          </p>
                         </div>
+                      </div>
 
-                        <ConfidenceMeter
-                          confidenceScore={match.confidenceScore}
-                          subScores={match.subScores}
-                          matchingMode={match.matchingMode}
-                          explanation={match.explanation}
-                        />
+                      <ConfidenceMeter
+                        confidenceScore={match.confidenceScore}
+                        subScores={match.subScores}
+                        matchingMode={match.matchingMode}
+                        explanation={match.explanation}
+                      />
 
-                        <div className="flex justify-end pt-1">
-                          <Link
-                            href={`/matches/${match.id}`}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97706] px-4 py-2 text-xs font-semibold text-white hover:bg-[#B45309] transition-colors"
-                          >
-                            <span>
-                              {isFinder
-                                ? "Review Match & Verification"
-                                : "Verify Ownership & Details"}
-                            </span>
-                            <ArrowRight className="h-3.5 w-3.5" />
-                          </Link>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              );
-            })()
+                      <div className="flex justify-end pt-1">
+                        <Link
+                          href={`/matches/${match.id}`}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97706] px-4 py-2 text-xs font-semibold text-white hover:bg-[#B45309] transition-colors"
+                        >
+                          <span>{statusInfo.cta}</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )
           ) : tab === "reports" ? (
             myReports.length === 0 ? (
               <div className="rounded-xl border border-[#E7E2D8] bg-white p-10 text-center space-y-3">
                 <p className="font-serif text-xl text-[#0F172A]">
-                  You haven&apos;t filed any casefiles yet.
+                  You haven&apos;t posted any items yet.
                 </p>
                 <div className="flex justify-center gap-3 pt-1">
                   <Link
                     href="/report/lost"
                     className="rounded-lg bg-[#D97706] px-4 py-2 text-xs font-semibold text-white"
                   >
-                    Report Lost Item
+                    I Lost Something
                   </Link>
                   <Link
                     href="/report/found"
                     className="rounded-lg bg-[#0F172A] px-4 py-2 text-xs font-semibold text-white"
                   >
-                    Report Found Item
+                    I Found Something
                   </Link>
                 </div>
               </div>
@@ -417,12 +438,12 @@ export default function DashboardPage() {
                           {scanningReportId === r.id ? (
                             <>
                               <Loader2 className="h-3.5 w-3.5 animate-spin text-[#D97706]" />
-                              <span>Scanning AI Matches...</span>
+                              <span>Checking for Matches...</span>
                             </>
                           ) : (
                             <>
                               <Sparkles className="h-3.5 w-3.5 text-[#D97706]" />
-                              <span>Scan for AI Matches</span>
+                              <span>Check for Matches</span>
                             </>
                           )}
                         </button>
@@ -436,7 +457,7 @@ export default function DashboardPage() {
             <div className="rounded-xl border border-[#E7E2D8] bg-white p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="font-serif text-xl font-semibold text-[#0F172A]">
-                  In-App Notifications
+                  Alerts
                 </h2>
                 {unreadNotifs.length > 0 && (
                   <button
@@ -452,7 +473,7 @@ export default function DashboardPage() {
 
               {notifications.length === 0 ? (
                 <p className="text-sm text-[#475569] py-6 text-center">
-                  No notifications yet. You will be alerted when matches or ownership verifications update.
+                  No alerts yet.
                 </p>
               ) : (
                 <div className="divide-y divide-[#E7E2D8]">
@@ -490,7 +511,7 @@ export default function DashboardPage() {
           )}
         </div>
 
-        {/* Right Sidebar (~32%) */}
+        {/* Right Sidebar */}
         <aside className="lg:col-span-4 space-y-5">
           <div className="rounded-xl border border-[#E7E2D8] bg-white p-5 space-y-3">
             <div className="flex items-center justify-between">
@@ -508,9 +529,7 @@ export default function DashboardPage() {
               )}
             </div>
             {notifications.length === 0 ? (
-              <p className="text-xs text-[#475569]">
-                No alerts yet. Submit a report or test the Demo Finder / Seeker loop.
-              </p>
+              <p className="text-xs text-[#475569]">No alerts yet.</p>
             ) : (
               <div className="space-y-2.5">
                 {notifications.slice(0, 4).map((n) => (
@@ -534,7 +553,7 @@ export default function DashboardPage() {
                         href={`/matches/${n.relatedMatchId}`}
                         className="inline-block text-[11px] font-semibold text-[#B45309] hover:underline"
                       >
-                        Inspect match →
+                        Open →
                       </Link>
                     )}
                   </div>

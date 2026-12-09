@@ -18,7 +18,6 @@ export default function ReportFoundPage() {
   const [category, setCategory] = useState<ItemCategory>("Electronics");
   const [description, setDescription] = useState("");
   const [locationArea, setLocationArea] = useState("");
-  const [locationLandmark, setLocationLandmark] = useState("");
   const [eventDate, setEventDate] = useState(() =>
     new Date().toISOString().slice(0, 16)
   );
@@ -46,9 +45,7 @@ export default function ReportFoundPage() {
   }
 
   function updateClue(idx: number, field: keyof PrivateClue, val: string) {
-    setClues(
-      clues.map((c, i) => (i === idx ? { ...c, [field]: val } : c))
-    );
+    setClues(clues.map((c, i) => (i === idx ? { ...c, [field]: val } : c)));
   }
 
   function removeClue(idx: number) {
@@ -60,7 +57,7 @@ export default function ReportFoundPage() {
     e.preventDefault();
     const session = getCallerSession();
     if (!session) {
-      setError("Please sign in first to submit a found item report.");
+      setError("Please sign in first to post a found item.");
       return;
     }
 
@@ -69,7 +66,7 @@ export default function ReportFoundPage() {
     );
     if (validClues.length === 0) {
       setError(
-        "Add at least 1 private verification clue (topic + secret detail) so real owners can prove ownership."
+        "Add at least 1 quick security question + answer so only the real owner can claim it."
       );
       return;
     }
@@ -86,7 +83,7 @@ export default function ReportFoundPage() {
         extractedAttributes: attributes,
         eventDate: new Date(eventDate).toISOString(),
         locationArea,
-        locationLandmark,
+        locationLandmark: "",
         clues: validClues,
         handoffInstructions,
       });
@@ -99,9 +96,7 @@ export default function ReportFoundPage() {
         router.push("/dashboard?tab=reports");
       }
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to submit found report."
-      );
+      setError(err instanceof Error ? err.message : "Could not save your post.");
     } finally {
       setSubmitting(false);
     }
@@ -109,35 +104,35 @@ export default function ReportFoundPage() {
 
   if (!user) {
     return (
-      <div className="max-w-2xl mx-auto px-4 py-16 text-center space-y-4">
+      <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
         <h1 className="font-serif text-3xl font-semibold text-[#0F172A]">
-          Sign in to report a found item
+          Sign in to post a found item
         </h1>
         <p className="text-sm text-[#475569]">
-          Sign in or use the Hackathon Demo Workspace so your private verification clues stay protected under your account.
+          Sign in or click Demo Mode so your hidden security question and pickup note stay private.
         </p>
         <Link
           href="/auth"
           className="inline-flex rounded-lg bg-[#0F172A] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1E293B]"
         >
-          Go to Sign In / Demo Workspace
+          Sign In / Demo Mode
         </Link>
       </div>
     );
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
       <div className="space-y-1.5">
-        <span className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-[#0F172A]">
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0F172A]">
           <PlusCircle className="h-3.5 w-3.5 text-[#D97706]" />
-          <span>Finder Casefile Intake</span>
+          <span>Found Item</span>
         </span>
         <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#0F172A]">
-          Report a Found Item
+          What did you find?
         </h1>
         <p className="text-sm text-[#475569]">
-          Share public discovery details and keep 1–3 private identifying clues sealed for ownership verification.
+          Post what you found and set 1 simple private question so only the real owner can claim it.
         </p>
       </div>
 
@@ -147,19 +142,19 @@ export default function ReportFoundPage() {
         </div>
       )}
 
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6">
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
         <div className="rounded-xl border border-[#E7E2D8] bg-white p-6 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-[#475569] mb-1">
-                Found Item Title *
+                Item Name *
               </label>
               <input
                 type="text"
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Matte Black Sony WH-1000XM5 Headphones"
+                placeholder="e.g. Black Sony Headphones"
                 className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#D97706] focus:outline-none"
               />
             </div>
@@ -182,52 +177,24 @@ export default function ReportFoundPage() {
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-[#475569] mb-1">
-              Public Description (avoid revealing secret clues here) *
-            </label>
-            <textarea
-              required
-              rows={3}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Describe visible exterior details, condition, and where it was found..."
-              className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#D97706] focus:outline-none"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-[#475569] mb-1">
-                Area / Venue *
+                Where did you find it? *
               </label>
               <input
                 type="text"
                 required
                 value={locationArea}
                 onChange={(e) => setLocationArea(e.target.value)}
-                placeholder="e.g. Central Station"
+                placeholder="e.g. Central Station, Hall 24"
                 className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#D97706] focus:outline-none"
               />
             </div>
 
             <div>
               <label className="block text-xs font-medium text-[#475569] mb-1">
-                Specific Landmark *
-              </label>
-              <input
-                type="text"
-                required
-                value={locationLandmark}
-                onChange={(e) => setLocationLandmark(e.target.value)}
-                placeholder="e.g. Platform 3 Bench"
-                className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#D97706] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[#475569] mb-1">
-                Date &amp; Time Found *
+                When did you find it?
               </label>
               <input
                 type="datetime-local"
@@ -237,6 +204,20 @@ export default function ReportFoundPage() {
                 className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#D97706] focus:outline-none"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#475569] mb-1">
+              Short Description (keep secret details hidden below) *
+            </label>
+            <textarea
+              required
+              rows={3}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Visible color, condition, or where it was left..."
+              className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#D97706] focus:outline-none"
+            />
           </div>
         </div>
 
@@ -248,20 +229,17 @@ export default function ReportFoundPage() {
           onSuggestedCategory={setCategory}
         />
 
-        {/* Private Verification Clues (Hidden from Public) */}
+        {/* Quick Ownership Check */}
         <div className="rounded-xl border-2 border-[#059669]/30 bg-[#ECFDF5]/40 p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-[#059669]">
+              <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#059669]">
                 <Lock className="h-3.5 w-3.5" />
-                <span>HIDDEN FROM PUBLIC LISTINGS</span>
+                <span>Kept private until you confirm the owner</span>
               </div>
               <h3 className="font-serif text-xl font-semibold text-[#0F172A] mt-0.5">
-                Private Ownership Clues (1–3)
+                Quick Ownership Check
               </h3>
-              <p className="text-xs text-[#475569]">
-                Sealed server-side. Used only to generate non-leaking verification questions for claimants.
-              </p>
             </div>
 
             {clues.length < 3 && (
@@ -271,7 +249,7 @@ export default function ReportFoundPage() {
                 className="inline-flex items-center gap-1 rounded-lg border border-[#059669]/40 bg-white px-3 py-1.5 text-xs font-semibold text-[#059669] hover:bg-[#ECFDF5] cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>Add Clue</span>
+                <span>Add another question</span>
               </button>
             )}
           </div>
@@ -282,11 +260,11 @@ export default function ReportFoundPage() {
                 key={idx}
                 className="rounded-lg border border-[#E7E2D8] bg-white p-4 space-y-3"
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono font-semibold text-[#0F172A]">
-                    PRIVATE CLUE #{idx + 1}
-                  </span>
-                  {clues.length > 1 && (
+                {clues.length > 1 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-[#475569]">
+                      Question #{idx + 1}
+                    </span>
                     <button
                       type="button"
                       onClick={() => removeClue(idx)}
@@ -295,13 +273,13 @@ export default function ReportFoundPage() {
                       <Trash2 className="h-3.5 w-3.5" />
                       <span>Remove</span>
                     </button>
-                  )}
-                </div>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-[#475569] mb-1">
-                      Clue Topic (general category — keep the secret answer on the right) *
+                      Question topic for the owner *
                     </label>
                     <input
                       type="text"
@@ -310,13 +288,13 @@ export default function ReportFoundPage() {
                       onChange={(e) =>
                         updateClue(idx, "promptHint", e.target.value)
                       }
-                      placeholder="e.g. Sticker inside the carrying case"
+                      placeholder="e.g. Mark or sticker on the headphones"
                       className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3 py-2 text-sm text-[#0F172A] focus:border-[#059669] focus:outline-none"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-[#475569] mb-1">
-                      Secret Expected Detail *
+                      Correct answer (hidden from public) *
                     </label>
                     <input
                       type="text"
@@ -325,7 +303,7 @@ export default function ReportFoundPage() {
                       onChange={(e) =>
                         updateClue(idx, "expectedDetail", e.target.value)
                       }
-                      placeholder="e.g. Holographic Saturn rocket sticker"
+                      placeholder="e.g. Small white dot on right side"
                       className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3 py-2 text-sm text-[#0F172A] focus:border-[#059669] focus:outline-none"
                     />
                   </div>
@@ -336,13 +314,13 @@ export default function ReportFoundPage() {
 
           <div>
             <label className="block text-xs font-medium text-[#475569] mb-1">
-              Private Handoff Instructions (Unlocked ONLY after your manual approval)
+              Pickup / contact info (shared ONLY after you approve)
             </label>
             <textarea
               rows={2}
               value={handoffInstructions}
               onChange={(e) => setHandoffInstructions(e.target.value)}
-              placeholder="e.g. Ask for Maya at Central Station Lost & Found Desk B, or email maya.handoff@example.com"
+              placeholder="e.g. Pick up at Hall 24 front desk or email me at..."
               className="w-full rounded-lg border border-[#E7E2D8] bg-white px-3.5 py-2 text-sm text-[#0F172A] focus:border-[#059669] focus:outline-none"
             />
           </div>
@@ -362,9 +340,7 @@ export default function ReportFoundPage() {
           >
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             <span>
-              {submitting
-                ? "Sealing Clues & Matching..."
-                : "Submit Found Report & Scan Matches"}
+              {submitting ? "Posting & Scanning..." : "Post Found Item"}
             </span>
           </button>
         </div>

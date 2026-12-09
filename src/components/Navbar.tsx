@@ -21,7 +21,6 @@ export function Navbar() {
   const pathname = usePathname();
   const {
     user,
-    isFirebaseMode,
     demoWorkspaceEnabled,
     unreadNotifications,
     enterDemoPersona,
@@ -31,10 +30,10 @@ export function Navbar() {
   const [switching, setSwitching] = useState(false);
 
   const navItems = [
-    { href: "/explore", label: "Explore", icon: Compass },
-    { href: "/report/lost", label: "Report Lost", icon: Search },
-    { href: "/report/found", label: "Report Found", icon: PlusCircle },
-    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/explore", label: "Browse Items", icon: Compass },
+    { href: "/report/lost", label: "I Lost Something", icon: Search },
+    { href: "/report/found", label: "I Found Something", icon: PlusCircle },
+    { href: "/dashboard", label: "My Activity", icon: LayoutDashboard },
   ];
 
   async function handleQuickSwitch(persona: "seeker" | "finder") {
@@ -50,21 +49,13 @@ export function Navbar() {
     <header className="sticky top-0 z-40 border-b border-[#E7E2D8] bg-[#FAF8F5]/95 backdrop-blur-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between gap-4">
-          <Link
-            href="/"
-            className="flex items-center gap-2.5 shrink-0 group"
-          >
+          <Link href="/" className="flex items-center gap-2.5 shrink-0 group">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F172A] text-[#FAF8F5] shadow-xs group-hover:bg-[#D97706] transition-colors">
               <FileSearch className="h-5 w-5" />
             </span>
-            <div className="leading-tight">
-              <span className="font-serif text-lg font-semibold tracking-tight text-[#0F172A] block">
-                Lost &amp; Found Detective
-              </span>
-              <span className="text-[11px] font-mono uppercase tracking-wider text-[#475569] hidden sm:block">
-                {isFirebaseMode ? "Firebase Live" : "Local Sandbox Mode"}
-              </span>
-            </div>
+            <span className="font-serif text-lg font-semibold tracking-tight text-[#0F172A]">
+              Lost &amp; Found Detective
+            </span>
           </Link>
 
           {/* Desktop Navigation */}
@@ -74,7 +65,8 @@ export function Navbar() {
           >
             {navItems.map((item) => {
               const Icon = item.icon;
-              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const active =
+                pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <Link
                   key={item.href}
@@ -97,7 +89,7 @@ export function Navbar() {
             {user && (
               <Link
                 href="/dashboard?tab=notifications"
-                aria-label="View notifications"
+                aria-label="View alerts"
                 className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-[#E7E2D8] bg-white text-[#0F172A] hover:bg-[#F3EFE6] transition-colors"
               >
                 <Bell className="h-4 w-4" />
@@ -114,26 +106,26 @@ export function Navbar() {
                 <button
                   type="button"
                   disabled={switching}
-                  onClick={() => handleQuickSwitch("seeker")}
+                  onClick={() => void handleQuickSwitch("seeker")}
                   className={`px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer ${
                     user.demoPersona === "seeker"
                       ? "bg-[#D97706] text-white"
                       : "text-[#475569] hover:text-[#0F172A]"
                   }`}
                 >
-                  Demo Seeker
+                  Owner
                 </button>
                 <button
                   type="button"
                   disabled={switching}
-                  onClick={() => handleQuickSwitch("finder")}
+                  onClick={() => void handleQuickSwitch("finder")}
                   className={`px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer ${
                     user.demoPersona === "finder"
                       ? "bg-[#0F172A] text-white"
                       : "text-[#475569] hover:text-[#0F172A]"
                   }`}
                 >
-                  Demo Finder
+                  Finder
                 </button>
               </div>
             )}
@@ -142,7 +134,7 @@ export function Navbar() {
               <div className="flex items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E7E2D8] bg-white px-2.5 py-1.5 text-xs font-medium text-[#0F172A]">
                   <UserCheck className="h-3.5 w-3.5 text-[#059669]" />
-                  <span className="max-w-[140px] truncate">{user.displayName}</span>
+                  <span className="max-w-[130px] truncate">{user.displayName}</span>
                 </span>
                 <button
                   type="button"
@@ -158,7 +150,7 @@ export function Navbar() {
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 py-2 text-sm font-medium text-white hover:bg-[#1E293B] transition-colors"
               >
                 <ShieldCheck className="h-4 w-4 text-[#D97706]" />
-                <span>Sign In / Demo</span>
+                <span>Sign In</span>
               </Link>
             )}
           </div>
@@ -168,7 +160,7 @@ export function Navbar() {
             {user && (
               <Link
                 href="/dashboard?tab=notifications"
-                aria-label="Notifications"
+                aria-label="Alerts"
                 className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-[#E7E2D8] bg-white text-[#0F172A]"
               >
                 <Bell className="h-4 w-4" />
@@ -218,8 +210,8 @@ export function Navbar() {
 
           {demoWorkspaceEnabled && (
             <div className="pt-2 border-t border-[#E7E2D8] flex flex-wrap items-center gap-2">
-              <span className="text-xs font-mono text-[#475569] w-full">
-                Demo Workspace Switcher:
+              <span className="text-xs text-[#475569] w-full">
+                Quick Demo Switch:
               </span>
               <button
                 type="button"
@@ -229,7 +221,7 @@ export function Navbar() {
                 }}
                 className="flex-1 rounded-lg bg-[#D97706] px-3 py-2 text-xs font-semibold text-white"
               >
-                Demo Seeker
+                Switch to Owner
               </button>
               <button
                 type="button"
@@ -239,7 +231,7 @@ export function Navbar() {
                 }}
                 className="flex-1 rounded-lg bg-[#0F172A] px-3 py-2 text-xs font-semibold text-white"
               >
-                Demo Finder
+                Switch to Finder
               </button>
             </div>
           )}
@@ -248,7 +240,7 @@ export function Navbar() {
             {user ? (
               <>
                 <span className="text-xs font-medium text-[#0F172A] truncate">
-                  Signed in: {user.displayName}
+                  {user.displayName}
                 </span>
                 <button
                   type="button"
@@ -267,7 +259,7 @@ export function Navbar() {
                 onClick={() => setMobileOpen(false)}
                 className="w-full text-center rounded-lg bg-[#0F172A] py-2.5 text-sm font-medium text-white"
               >
-                Sign In or Enter Demo Workspace
+                Sign In or Try Demo
               </Link>
             )}
           </div>

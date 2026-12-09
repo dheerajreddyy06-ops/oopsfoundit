@@ -7,7 +7,6 @@ import {
   Camera,
   CheckCircle2,
   Compass,
-  Lock,
   PlusCircle,
   Search,
   Sparkles,
@@ -36,50 +35,44 @@ export default function LandingPage() {
 
   const steps = [
     {
-      num: "01",
-      title: "Report & Photo Scan",
-      desc: "Upload a photo and Gemini extracts colors, brand cues, and distinguishing marks for review.",
+      num: "1",
+      title: "Post in 30 Seconds",
+      desc: "Add a photo and quick note. AI reads colors, brand, and details automatically.",
       icon: Camera,
     },
     {
-      num: "02",
-      title: "AI Cross-Matching",
-      desc: "Our weighted engine scores visual clues, descriptions, categories, location, and timing.",
+      num: "2",
+      title: "AI Finds Matches",
+      desc: "We compare lost and found posts by photo, description, place, and time.",
       icon: Sparkles,
     },
     {
-      num: "03",
-      title: "Private Clue Check",
-      desc: "Claimants answer safe questions built from hidden finder clues—AI never auto-approves.",
-      icon: Lock,
-    },
-    {
-      num: "04",
-      title: "Verified Hand-Off",
-      desc: "Only manual finder approval unlocks pickup instructions and closes the case as recovered.",
+      num: "3",
+      title: "Verify & Pick Up",
+      desc: "Answer one hidden question from the finder to unlock pickup details safely.",
       icon: CheckCircle2,
     },
   ];
 
   return (
-    <div className="space-y-16 pb-12">
-      {/* Editorial Hero */}
+    <div className="space-y-14 pb-12">
+      {/* Simple Editorial Hero */}
       <section className="border-b border-[#E7E2D8] bg-gradient-to-b from-[#F3EFE6]/70 to-[#FAF8F5] py-14 sm:py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-3xl space-y-6">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#D97706]/30 bg-white px-3.5 py-1 text-xs font-mono font-medium text-[#B45309]">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#D97706]/30 bg-white px-3.5 py-1 text-xs font-medium text-[#B45309]">
               <Sparkles className="h-3.5 w-3.5 text-[#D97706]" />
-              <span>AI-POWERED COMMUNITY RECOVERY</span>
+              <span>AI Lost &amp; Found Assistant</span>
             </span>
 
             <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-tight text-[#0F172A] leading-[1.1]">
-              Reconnect lost belongings with privacy-first AI detective work.
+              Lost something? Found something? Let AI reconnect you safely.
             </h1>
 
             <p className="text-base sm:text-lg text-[#475569] leading-relaxed max-w-2xl">
-              Submit a lost or found casefile in seconds. Gemini analyzes photographs,
-              ranks candidate matches with transparent explanations, and guards every
-              return with finder-held private clues before contact details ever unlock.
+              Post what you lost or found in seconds. Our AI compares photos and
+              details to find matches, then uses a quick private question to make
+              sure items go back to their real owner.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -88,60 +81,55 @@ export default function LandingPage() {
                 className="inline-flex items-center gap-2 rounded-lg bg-[#D97706] px-5 py-3 text-sm font-semibold text-white shadow-xs hover:bg-[#B45309] transition-colors"
               >
                 <Search className="h-4 w-4" />
-                <span>Report Lost Item</span>
+                <span>I Lost Something</span>
               </Link>
               <Link
                 href="/report/found"
                 className="inline-flex items-center gap-2 rounded-lg bg-[#0F172A] px-5 py-3 text-sm font-semibold text-white shadow-xs hover:bg-[#1E293B] transition-colors"
               >
                 <PlusCircle className="h-4 w-4" />
-                <span>Report Found Item</span>
+                <span>I Found Something</span>
               </Link>
               <Link
                 href="/explore"
                 className="inline-flex items-center gap-2 rounded-lg border border-[#E7E2D8] bg-white px-5 py-3 text-sm font-semibold text-[#0F172A] hover:bg-[#F3EFE6] transition-colors"
               >
                 <Compass className="h-4 w-4 text-[#475569]" />
-                <span>Explore Active Cases</span>
+                <span>Browse Found Items</span>
               </Link>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 4-Step Detective Workflow */}
+      {/* 3 Simple Steps */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <span className="text-xs font-mono uppercase tracking-wider text-[#B45309]">
-              How It Works
-            </span>
-            <h2 className="font-serif text-3xl font-semibold text-[#0F172A] mt-1">
-              From missing report to verified hand-off
-            </h2>
-          </div>
+        <div className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <h2 className="font-serif text-3xl font-semibold text-[#0F172A]">
+            How it works
+          </h2>
           <Link
             href="/auth"
             className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#B45309] hover:text-[#0F172A] transition-colors"
           >
-            <span>Try Demo Workspace (Seeker &amp; Finder)</span>
+            <span>Try instant Demo Mode</span>
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {steps.map((step) => {
             const Icon = step.icon;
             return (
               <div
                 key={step.num}
-                className="rounded-xl border border-[#E7E2D8] bg-white p-5 space-y-3 shadow-xs"
+                className="rounded-xl border border-[#E7E2D8] bg-white p-6 space-y-3 shadow-xs"
               >
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-xs font-bold text-[#D97706]">
                     STEP {step.num}
                   </span>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F3EFE6] text-[#0F172A]">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F3EFE6] text-[#0F172A]">
                     <Icon className="h-4 w-4" />
                   </span>
                 </div>
@@ -157,22 +145,17 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Recent Casefiles */}
+      {/* Recent Items */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="mb-6 flex items-center justify-between gap-4">
-          <div>
-            <span className="text-xs font-mono uppercase tracking-wider text-[#B45309]">
-              Public Ledger
-            </span>
-            <h2 className="font-serif text-3xl font-semibold text-[#0F172A] mt-1">
-              Recent Active Casefiles
-            </h2>
-          </div>
+          <h2 className="font-serif text-3xl font-semibold text-[#0F172A]">
+            Recently Posted Items
+          </h2>
           <Link
             href="/explore"
             className="inline-flex items-center gap-1.5 rounded-lg border border-[#E7E2D8] bg-white px-3.5 py-2 text-sm font-medium text-[#0F172A] hover:bg-[#F3EFE6] transition-colors"
           >
-            <span>View All</span>
+            <span>See All</span>
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
@@ -189,23 +172,23 @@ export default function LandingPage() {
         ) : recentReports.length === 0 ? (
           <div className="rounded-xl border border-[#E7E2D8] bg-white p-10 text-center space-y-3">
             <p className="font-serif text-xl text-[#0F172A]">
-              No active casefiles logged yet.
+              No items posted yet.
             </p>
             <p className="text-sm text-[#475569] max-w-md mx-auto">
-              Report a lost or found item—or enter the Demo Workspace on the Dashboard to load sample community cases.
+              Post a lost or found item in 30 seconds, or open Demo Mode to try it with sample data.
             </p>
             <div className="pt-2 flex flex-wrap justify-center gap-3">
               <Link
-                href="/auth"
-                className="rounded-lg bg-[#0F172A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1E293B]"
+                href="/report/lost"
+                className="rounded-lg bg-[#D97706] px-4 py-2 text-sm font-semibold text-white"
               >
-                Open Demo Workspace
+                I Lost Something
               </Link>
               <Link
                 href="/report/found"
-                className="rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-4 py-2 text-sm font-semibold text-[#0F172A]"
+                className="rounded-lg bg-[#0F172A] px-4 py-2 text-sm font-semibold text-white"
               >
-                Log First Found Item
+                I Found Something
               </Link>
             </div>
           </div>
