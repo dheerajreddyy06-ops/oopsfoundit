@@ -1,0 +1,62 @@
+# The Lost & Found Detective
+
+An AI-powered Lost & Found platform that connects people who have lost belongings with people who have found them through visual attribute extraction, configurable explainable matching, and privacy-preserving ownership verification.
+
+## Core User Journey
+
+`Report Lost Item → Report Found Item → AI Matching → Ownership Verification → Notification → Item Recovery`
+
+## Architecture & Tech Stack
+
+- **Frontend & Server API:** Next.js 15 (App Router, TypeScript, Tailwind CSS)
+- **Design System:** Warm Editorial **"Modern Casefile"** (designed with Google Stitch MCP)
+- **AI Intelligence:** Google Gemini API (`@google/genai`, `gemini-2.5-flash`) via server-only Route Handlers with a transparent **Deterministic Fallback Mode** when `GEMINI_API_KEY` is unset or rate-limited
+- **Auth & Persistence:** Firebase Authentication (Email/Password, Google Sign-In, gated Demo Workspace) + Cloud Firestore + `firestore.rules` (with a clearly badged **Local Sandbox Mode** for offline/pre-Firebase testing)
+- **Image Storage:** Vercel Blob (`@vercel/blob`) via `src/services/storage.ts` adapter
+
+## Key Features
+
+- **Lost & Found Intake:** Upload item photos for automatic Gemini visual attribute extraction (colors, brand/model, material, distinguishing marks) editable before submission.
+- **Configurable Hybrid Matching (`src/config/matching.ts`):** Evaluates opposite-type reports across 5 weighted dimensions (Visual `30%`, Description `25%`, Category `15%`, Location `15%`, Timeline `15%`) and explains why two reports match.
+- **Privacy-Preserving Ownership Verification:**
+  - Finders attach 1–3 private clues (`reports/{id}/private/verification`) and server-sealed AES-256-GCM clues—never shown in public listings.
+  - Gemini generates non-leaking verification questions and produces an **advisory-only** evaluation of claimant answers.
+  - **Mandatory Human Gate:** Only the Finder can manually approve ownership to unlock handoff instructions and mark the case **Recovered**.
+- **Hackathon Judge Demo Workspace:** Switch cleanly between **Demo Finder** and **Demo Seeker** (zero hardcoded passwords) and optionally load sample cases.
+
+## Quick Local Setup
+
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Copy `.env.example` to `.env.local` and fill in your environment variables:
+   - `GEMINI_API_KEY` (optional for Deterministic Fallback Mode; required for live Gemini Vision & reasoning)
+   - `NEXT_PUBLIC_FIREBASE_*` (optional for Local Sandbox Mode; required for live Firebase Auth & Firestore)
+   - `BLOB_READ_WRITE_TOKEN` (for Vercel Blob image uploads)
+   - `VERIFICATION_SECRET` (random 64-char hex string for AES-256-GCM clue sealing)
+3. Run development server:
+   ```bash
+   npm run dev
+   ```
+4. Typecheck & build:
+   ```bash
+   npm run typecheck
+   npm run build
+   ```
+
+## Repository Structure
+
+- `src/app/` — App Router pages (`/`, `/auth`, `/explore`, `/dashboard`, `/report/lost`, `/report/found`, `/matches/[id]`) & API Route Handlers (`/api/*`)
+- `src/components/` — Reusable Modern Casefile UI components
+- `src/config/` — Matching weights/thresholds and Firebase client config
+- `src/services/` — Gemini, Storage, Token Verification, Dual-Mode Data Client, and Local Sandbox Store
+- `src/utils/` — Scoring, validation, and AES-256-GCM clue sealing helpers
+- `firestore.rules` — Owner-isolated and finder-gated Firestore Security Rules
+- `PRD.md` — Locked Product Requirements Document
+
+## Deployment Checklist (Vercel + Firebase)
+
+1. Deploy `firestore.rules` and auth config to your Firebase project (`firebase deploy --only auth,firestore`).
+2. Add `GEMINI_API_KEY`, `NEXT_PUBLIC_FIREBASE_*`, `BLOB_READ_WRITE_TOKEN`, `VERIFICATION_SECRET`, `ENABLE_DEMO_ACCOUNTS=true`, and `NEXT_PUBLIC_ENABLE_DEMO_WORKSPACE=true` to your Vercel project environment variables.
+3. Deploy to Vercel (`vercel --prod` or connect your GitHub repository).

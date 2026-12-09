@@ -1,0 +1,308 @@
+import { NextRequest, NextResponse } from "next/server";
+import {
+  isServerFirebaseConfigured,
+  verifyRequestCaller,
+} from "@/services/auth-verify";
+import { readLocalDb, updateLocalDb } from "@/services/local-store";
+import type {
+  AdvisoryEvaluation,
+  ItemReport,
+  MatchRecord,
+  NotificationItem,
+  PrivateVerificationData,
+  UserProfile,
+} from "@/types";
+
+function sandboxDisabledResponse() {
+  return NextResponse.json(
+    { error: "Local sandbox route is inactive when Firebase is configured." },
+    { status: 404 }
+  );
+}
+
+export async function GET(req: NextRequest) {
+  if (isServerFirebaseConfigured()) return sandboxDisabledResponse();
+
+  const caller = await verifyRequestCaller(req);
+  const { searchParams } = new URL(req.url);
+  const privateForReportId = searchParams.get("privateForReportId");
+
+  const db = await readLocalDb();
+
+  if (privateForReportId) {
+    if (!caller) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const priv = db.privateVerification[privateForReportId];
+    if (!priv || priv.ownerId !== caller.uid) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    return NextResponse.json({ privateData: priv });
+  }
+
+  // Public reports (explicitly strip sealedClues from public listing responses)
+  const publicReports = Object.values(db.reports)
+    .map((r) => ({ ...r, sealedClues: undefined }))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  // Participant-only matches and user-only notifications
+  const myMatches = caller
+    ? Object.values(db.matches)
+        .filter(
+          (m) => m.lostOwnerId === caller.uid || m.foundOwnerId === caller.uid
+        )
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    : [];
+
+  const myNotifications = caller
+    ? Object.values(db.notifications)
+        .filter((n) => n.userId === caller.uid)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    : [];
+
+  return NextResponse.json({
+    reports: publicReports,
+    matches: myMatches,
+    notifications: myNotifications,
+  });
+}
+
+export async function POST(req: NextRequest) {
+  if (isServerFirebaseConfigured()) return sandboxDisabledResponse();
+
+  const caller = await verifyRequestCaller(req);
+  if (!caller) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const body = (await req.json()) as {
+    action:
+      | "upsertUser"
+      | "createReport"
+      | "createMatch"
+      | "createNotification"
+      | "getReportForMatching";
+    user?: UserProfile;
+    report?: ItemReport;
+    privateData?: PrivateVerificationData;
+    match?: MatchRecord;
+    notification?: NotificationItem;
+    reportId?: string;
+  };
+
+  if (body.action === "getReportForMatching" && body.reportId) {
+    const db = await readLocalDb();
+    const report = db.reports[body.reportId];
+    if (!report) {
+      return NextResponse.json({ error: "Report not found" }, { status: 404 });
+    }
+    const candidates = Object.values(db.reports).filter(
+      (r) => r.id !== report.id && r.status !== "recovered"
+    );
+    return NextResponse.json({ sourceReport: report, candidateReports: candidates });
+  }
+
+  const result = await updateLocalDb((db) => {
+    if (body.action === "upsertUser" && body.user) {
+      if (body.user.uid !== caller.uid) {
+        return { error: "Forbidden", status: 403 as const };
+      }
+      db.users[caller.uid] = body.user;
+      return { ok: true };
+    }
+
+    if (body.action === "createReport" && body.report) {
+      if (body.report.ownerId !== caller.uid) {
+        return { error: "Forbidden", status: 403 as const };
+      }
+      db.reports[body.report.id] = body.report;
+      if (body.privateData) {
+        db.privateVerification[body.report.id] = {
+          ...body.privateData,
+          ownerId: caller.uid,
+        };
+      }
+      return { ok: true, reportId: body.report.id };
+    }
+
+    if (body.action === "createMatch" && body.match) {
+      if (
+        body.match.lostOwnerId !== caller.uid &&
+        body.match.foundOwnerId !== caller.uid
+      ) {
+        return { error: "Forbidden", status: 403 as const };
+      }
+      // Avoid duplicate match pairs for the same lost + found report
+      const existing = Object.values(db.matches).find(
+        (m) =>
+          m.lostReportId === body.match!.lostReportId &&
+          m.foundReportId === body.match!.foundReportId
+      );
+      if (existing) {
+        return { ok: true, matchId: existing.id, deduplicated: true };
+      }
+      db.matches[body.match.id] = {
+        ...body.match,
+        status: "candidate",
+        unlockedHandoffInstructions: null,
+      };
+      // Mark reports as matched if still active
+      if (db.reports[body.match.lostReportId]?.status === "active") {
+        db.reports[body.match.lostReportId].status = "matched";
+      }
+      if (db.reports[body.match.foundReportId]?.status === "active") {
+        db.reports[body.match.foundReportId].status = "matched";
+      }
+      return { ok: true, matchId: body.match.id };
+    }
+
+    if (body.action === "createNotification" && body.notification) {
+      db.notifications[body.notification.id] = body.notification;
+      return { ok: true };
+    }
+
+    return { error: "Unsupported sandbox action", status: 400 as const };
+  });
+
+  if ("error" in result) {
+    return NextResponse.json({ error: result.error }, { status: result.status });
+  }
+  return NextResponse.json(result);
+}
+
+export async function PATCH(req: NextRequest) {
+  if (isServerFirebaseConfigured()) return sandboxDisabledResponse();
+
+  const caller = await verifyRequestCaller(req);
+  if (!caller) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const body = (await req.json()) as {
+    action:
+      | "requestVerification"
+      | "submitAnswers"
+      | "finderDecision"
+      | "markRecovered"
+      | "markNotificationsRead"
+      | "getMatchBundle";
+    matchId?: string;
+    questions?: string[];
+    answers?: string[];
+    advisoryEvaluation?: AdvisoryEvaluation;
+    decision?: "approve" | "reject";
+    note?: string;
+    notificationIds?: string[];
+  };
+
+  if (body.action === "getMatchBundle" && body.matchId) {
+    const db = await readLocalDb();
+    const match = db.matches[body.matchId];
+    if (!match) {
+      return NextResponse.json({ error: "Match not found" }, { status: 404 });
+    }
+    if (match.lostOwnerId !== caller.uid && match.foundOwnerId !== caller.uid) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const lostReport = db.reports[match.lostReportId] || null;
+    const foundReport = db.reports[match.foundReportId] || null;
+    return NextResponse.json({ match, lostReport, foundReport });
+  }
+
+  const result = await updateLocalDb((db) => {
+    if (body.action === "markNotificationsRead") {
+      for (const id of body.notificationIds || []) {
+        const notif = db.notifications[id];
+        if (notif && notif.userId === caller.uid) {
+          notif.read = true;
+        }
+      }
+      return { ok: true };
+    }
+
+    const match = body.matchId ? db.matches[body.matchId] : undefined;
+    if (!match) {
+      return { error: "Match not found", status: 404 as const };
+    }
+    if (match.lostOwnerId !== caller.uid && match.foundOwnerId !== caller.uid) {
+      return { error: "Forbidden", status: 403 as const };
+    }
+
+    const now = new Date().toISOString();
+
+    if (body.action === "requestVerification") {
+      match.verificationQuestions =
+        body.questions && body.questions.length > 0
+          ? body.questions
+          : match.verificationQuestions;
+      match.status = "verification_requested";
+      match.updatedAt = now;
+      return { ok: true, match };
+    }
+
+    if (body.action === "submitAnswers") {
+      if (match.lostOwnerId !== caller.uid) {
+        return {
+          error: "Only the lost-item claimant may submit answers.",
+          status: 403 as const,
+        };
+      }
+      match.claimantAnswers = body.answers || [];
+      match.advisoryEvaluation = body.advisoryEvaluation || null;
+      match.status = "verification_submitted";
+      match.updatedAt = now;
+      return { ok: true, match };
+    }
+
+    if (body.action === "finderDecision") {
+      if (match.foundOwnerId !== caller.uid) {
+        return {
+          error: "Only the finder can approve or reject ownership.",
+          status: 403 as const,
+        };
+      }
+      if (body.decision === "approve") {
+        const priv = db.privateVerification[match.foundReportId];
+        match.status = "verified";
+        match.finderDecisionNote = body.note || "Ownership confirmed by finder.";
+        match.unlockedHandoffInstructions =
+          priv?.handoffInstructions ||
+          "Finder approved your claim. Coordinate pickup via the finder note or local safe public spot.";
+      } else {
+        match.status = "rejected";
+        match.finderDecisionNote =
+          body.note || "Claim could not be verified from provided answers.";
+        match.unlockedHandoffInstructions = null;
+      }
+      match.updatedAt = now;
+      return { ok: true, match };
+    }
+
+    if (body.action === "markRecovered") {
+      if (match.status !== "verified") {
+        return {
+          error: "Match must be verified before marking recovered.",
+          status: 400 as const,
+        };
+      }
+      match.status = "recovered";
+      match.updatedAt = now;
+      if (db.reports[match.lostReportId]) {
+        db.reports[match.lostReportId].status = "recovered";
+        db.reports[match.lostReportId].updatedAt = now;
+      }
+      if (db.reports[match.foundReportId]) {
+        db.reports[match.foundReportId].status = "recovered";
+        db.reports[match.foundReportId].updatedAt = now;
+      }
+      return { ok: true, match };
+    }
+
+    return { error: "Unsupported action", status: 400 as const };
+  });
+
+  if ("error" in result) {
+    return NextResponse.json({ error: result.error }, { status: result.status });
+  }
+  return NextResponse.json(result);
+}

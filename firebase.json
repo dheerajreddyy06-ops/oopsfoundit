@@ -1,0 +1,15 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "auth": {
+    "providers": {
+      "anonymous": true,
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Lost and Found Detective",
+        "supportEmail": "dheerajreddyy06@gmail.com"
+      }
+    }
+  }
+}

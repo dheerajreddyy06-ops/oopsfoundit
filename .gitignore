@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+/.pnp
+.pnp.*
+
+# Next.js build & runtime
+.next/
+out/
+build/
+next-env.d.ts
+
+# Vercel & Firebase local state
+.vercel/
+.firebase/
+firebase-debug.log
+firestore-debug.log
+
+# Environment secrets
+.env
+.env.local
+.env.*.local
+
+# Local sandbox database & logs
+.local-demo-db.json
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
