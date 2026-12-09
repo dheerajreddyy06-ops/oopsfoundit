@@ -479,6 +479,17 @@ export default function MatchDetailPage() {
             </p>
           )}
 
+          {/* Seeker Waiting Guidance */}
+          {isClaimant && match.status === "verification_submitted" && (
+            <div className="rounded-lg border border-[#D97706]/30 bg-[#FEF3C7]/50 p-3.5 text-xs text-[#0F172A] leading-relaxed">
+              Answers submitted — waiting for the Finder to review and click{" "}
+              <strong>Approve Ownership</strong>.{" "}
+              <span className="text-[#475569]">
+                (Testing both sides? Click <strong>Demo Finder</strong> in the top bar—or sign into the Finder account that posted the Found report—to approve and unlock handoff.)
+              </span>
+            </div>
+          )}
+
           {/* Finder Manual Approve / Reject Controls */}
           {isFinder && match.status === "verification_submitted" && (
             <div className="space-y-3 pt-2 border-t border-[#E7E2D8]">

@@ -313,9 +313,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const auth = getFirebaseAuth();
         if (!auth) throw new Error("Firebase Auth unavailable.");
 
-        // Ephemeral per-browser-session demo credential (zero hardcoded passwords)
+        // Ephemeral per-browser demo credential persisted across tabs (zero hardcoded passwords)
         const storageKey = `${DEMO_CREDS_PREFIX}${persona}`;
-        let storedRaw = window.sessionStorage.getItem(storageKey);
+        let storedRaw = window.localStorage.getItem(storageKey);
         if (!storedRaw) {
           const randSuffix = crypto.randomUUID().slice(0, 8);
           const ephemeralEmail = `demo.${persona}.${randSuffix}@casefile-demo.local`;
@@ -324,7 +324,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             email: ephemeralEmail,
             pass: ephemeralPass,
           });
-          window.sessionStorage.setItem(storageKey, storedRaw);
+          window.localStorage.setItem(storageKey, storedRaw);
           const cred = await createUserWithEmailAndPassword(
             auth,
             ephemeralEmail,

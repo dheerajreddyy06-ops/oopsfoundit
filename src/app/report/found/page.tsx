@@ -301,7 +301,7 @@ export default function ReportFoundPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-[#475569] mb-1">
-                      Clue Topic / Question Hint *
+                      Clue Topic (general category — keep the secret answer on the right) *
                     </label>
                     <input
                       type="text"
