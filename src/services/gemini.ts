@@ -338,8 +338,12 @@ export async function evaluateVerificationAnswers(
   }
 
   try {
-    const prompt = `You are an ADVISORY ownership verification assistant. Compare the claimant's answers against the finder's private expected details.
-CRITICAL: Your output is strictly advisory for the human finder; never instruct automatic approval. Do not echo exact secret details unnecessarily if they weren't mentioned.
+    const prompt = `You are an ADVISORY ownership verification assistant. Compare the claimant's answers holistically against the finder's private expected details.
+EVALUATION GUIDELINES:
+- Do NOT require exact verbatim memory! Accept approximate descriptions, synonyms, close color/brand phrasing, and partial recall.
+- If a claimant cannot recall one minor detail ("(Cannot recall this detail)" or blank) but gives enough accurate, meaningful evidence on other details to reasonably establish ownership, classify as "likely_owner" (with a realistic score such as 0.70-0.85) and note what aligned.
+- Reserve "unlikely" for direct contradictions or purely vague guesses with zero supporting evidence.
+- Your output is strictly advisory for the human finder; never instruct automatic approval and do not leak exact unmentioned secret details.
 
 Verification items:
 ${clues

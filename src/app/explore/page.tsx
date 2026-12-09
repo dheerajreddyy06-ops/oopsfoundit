@@ -336,7 +336,7 @@ export default function ExplorePage() {
                   Claim &amp; Verify: {claimTarget.title}
                 </h2>
                 <p className="text-xs text-[#475569] mt-1">
-                  Confirm where you lost this item to compute an AI match score and unlock the finder&apos;s private verification questions.
+                  Exact details aren&apos;t required—share whatever you remember (color, wear, contents, approximate area) so AI and the finder can assess ownership.
                 </p>
               </div>
               <button
@@ -358,42 +358,40 @@ export default function ExplorePage() {
             <form onSubmit={(e) => void handleClaimSubmit(e)} className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-[#475569] mb-1">
-                  Where did you lose it? *
+                  Where did you lose it? (Optional — leave blank if unsure)
                 </label>
                 <input
                   type="text"
-                  required
                   value={claimArea}
                   onChange={(e) => setClaimArea(e.target.value)}
-                  placeholder={`e.g. ${claimTarget.locationArea}`}
+                  placeholder={`e.g. Near ${claimTarget.locationArea} (or leave blank)`}
                   className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3 py-2 text-sm text-[#0F172A] focus:border-[#D97706] focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-[#475569] mb-1">
-                  Specific Spot / Landmark *
+                  Specific Spot / Landmark (Optional)
                 </label>
                 <input
                   type="text"
-                  required
                   value={claimLandmark}
                   onChange={(e) => setClaimLandmark(e.target.value)}
-                  placeholder="e.g. Hall 24 table"
+                  placeholder="Optional approximate spot"
                   className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3 py-2 text-sm text-[#0F172A] focus:border-[#D97706] focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-[#475569] mb-1">
-                  Brief Description of Your Item *
+                  What do you remember about your item? *
                 </label>
                 <textarea
                   rows={3}
                   required
                   value={claimDesc}
                   onChange={(e) => setClaimDesc(e.target.value)}
-                  placeholder="Describe your item so AI can compare against this found report..."
+                  placeholder="Share whatever you remember—color, brand, case, wear, stickers, or approximate area..."
                   className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3 py-2 text-sm text-[#0F172A] focus:border-[#D97706] focus:outline-none"
                 />
               </div>

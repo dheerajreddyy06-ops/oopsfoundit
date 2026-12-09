@@ -357,16 +357,19 @@ async function persistMatchAndNotify(
     const db = getFirebaseDb();
     if (!db) return null;
 
-    // Deduplicate against existing matches owned by caller
+    // Deduplicate against existing matches using participant-scoped query (required by firestore.rules)
+    const ownerField =
+      session.uid === matchInput.lostOwnerId ? "lostOwnerId" : "foundOwnerId";
     const existingSnap = await getDocs(
-      query(
-        collection(db, "matches"),
-        where("lostReportId", "==", matchInput.lostReportId)
-      )
+      query(collection(db, "matches"), where(ownerField, "==", session.uid))
     );
-    const alreadyExists = existingSnap.docs.find(
-      (d) => (d.data() as MatchRecord).foundReportId === matchInput.foundReportId
-    );
+    const alreadyExists = existingSnap.docs.find((d) => {
+      const data = d.data() as MatchRecord;
+      return (
+        data.lostReportId === matchInput.lostReportId &&
+        data.foundReportId === matchInput.foundReportId
+      );
+    });
     if (alreadyExists) {
       return normalizeMatch(alreadyExists.id, alreadyExists.data());
     }
@@ -532,8 +535,8 @@ export async function claimFoundReportDirectly(
       extractionMode: "manual",
     },
     eventDate: foundReport.eventDate,
-    locationArea: claimDetails.locationArea.trim(),
-    locationLandmark: claimDetails.locationLandmark.trim(),
+    locationArea: claimDetails.locationArea.trim() || "Approximate / Not sure",
+    locationLandmark: claimDetails.locationLandmark.trim() || "",
     status: "active",
     sealedClues: null,
     verificationQuestions: [],

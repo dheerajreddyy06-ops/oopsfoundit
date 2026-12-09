@@ -117,10 +117,16 @@ export default function MatchDetailPage() {
     const session = getCallerSession();
     if (!session || !match || !foundReport) return;
 
-    if (answers.some((a) => !a.trim())) {
-      setError("Please answer all verification questions before submitting.");
+    if (!answers.some((a) => a.trim())) {
+      setError(
+        "Please answer at least one verification detail you remember before submitting."
+      );
       return;
     }
+
+    const normalizedAnswers = match.verificationQuestions.map(
+      (_, idx) => answers[idx]?.trim() || "(Cannot recall this detail)"
+    );
 
     setBusyAction("submit");
     setError(null);
@@ -129,7 +135,7 @@ export default function MatchDetailPage() {
         session,
         match,
         foundReport,
-        answers
+        normalizedAnswers
       );
       setMatch(updated);
       setFeedback(
@@ -375,6 +381,9 @@ export default function MatchDetailPage() {
             </div>
           ) : (
             <form onSubmit={(e) => void handleSubmitAnswers(e)} className="space-y-4">
+              <p className="rounded-lg bg-[#FAF8F5] border border-[#E7E2D8] px-3 py-2 text-xs text-[#475569]">
+                Answer what you remember—exact wording isn&apos;t required. Approximate descriptions or leaving an uncertain question blank is okay as long as your answers give enough evidence of ownership.
+              </p>
               {match.verificationQuestions.map((question, idx) => (
                 <div key={idx} className="space-y-1.5">
                   <label className="block text-sm font-medium text-[#0F172A]">
@@ -382,7 +391,6 @@ export default function MatchDetailPage() {
                   </label>
                   <input
                     type="text"
-                    required
                     disabled={
                       !isClaimant ||
                       match.status === "verified" ||
@@ -394,7 +402,7 @@ export default function MatchDetailPage() {
                       next[idx] = e.target.value;
                       setAnswers(next);
                     }}
-                    placeholder="Enter specific detail only the owner knows..."
+                    placeholder="Describe what you recall (or leave blank if unsure)..."
                     className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#D97706] focus:outline-none disabled:opacity-75"
                   />
                 </div>

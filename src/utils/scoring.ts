@@ -202,21 +202,38 @@ export function evaluateAnswersFallback(
     };
   }
 
-  let scoreSum = 0;
+  let answeredSum = 0;
+  let answeredCount = 0;
   for (let i = 0; i < clues.length; i += 1) {
     const expected = clues[i]?.expectedDetail || "";
-    const answer = answers[i] || "";
-    scoreSum += computeTokenSimilarity(expected, answer);
+    const raw = (answers[i] || "").trim();
+    if (!raw || raw === "(Cannot recall this detail)") {
+      continue;
+    }
+    answeredCount += 1;
+    answeredSum += computeTokenSimilarity(expected, raw);
   }
 
-  const avgScore = Number((scoreSum / clues.length).toFixed(2));
+  if (answeredCount === 0) {
+    return {
+      score: 0.2,
+      verdict: "unlikely",
+      summary:
+        "Deterministic Fallback Advisory: Claimant did not recall any of the private clues. Finder manual review required.",
+      mode: "deterministic-fallback",
+    };
+  }
+
+  const answeredAvg = answeredSum / answeredCount;
+  const coverageFactor = 0.75 + 0.25 * (answeredCount / clues.length);
+  const avgScore = Number(Math.min(1, answeredAvg * coverageFactor).toFixed(2));
   const verdict =
-    avgScore >= 0.55 ? "likely_owner" : avgScore >= 0.25 ? "uncertain" : "unlikely";
+    avgScore >= 0.45 ? "likely_owner" : avgScore >= 0.22 ? "uncertain" : "unlikely";
 
   return {
     score: avgScore,
     verdict,
-    summary: `Deterministic Fallback Advisory (${Math.round(avgScore * 100)}% keyword overlap across ${clues.length} private clue(s)). Advisory only — Finder confirmation required.`,
+    summary: `Deterministic Fallback Advisory (${Math.round(avgScore * 100)}% approximate/partial recall match across ${answeredCount}/${clues.length} answered clue(s)). Advisory only — Finder confirmation required.`,
     mode: "deterministic-fallback",
   };
 }
