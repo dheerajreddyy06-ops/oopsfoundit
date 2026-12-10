@@ -17,6 +17,7 @@ interface FinderReviewCardProps {
   busyAction: string | null;
   isDemoUser: boolean;
   canSwitchToOwner: boolean;
+  ownerAccountLabel?: string;
   ownerDisplayName?: string;
   switchingPersona: DemoPersona | null;
   onDecisionNoteChange: (val: string) => void;
@@ -30,6 +31,7 @@ export function FinderReviewCard({
   busyAction,
   isDemoUser,
   canSwitchToOwner,
+  ownerAccountLabel,
   ownerDisplayName,
   switchingPersona,
   onDecisionNoteChange,
@@ -56,7 +58,9 @@ export function FinderReviewCard({
             {switchingPersona === "seeker" && (
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
             )}
-            <span>Switch to Demo Owner (Alex) to answer →</span>
+            <span>
+              Switch to {ownerAccountLabel || "Demo Owner (Alex)"} to answer →
+            </span>
           </button>
         ) : (
           <div className="rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-oat-low)] p-3.5 flex flex-wrap items-center justify-between gap-3">

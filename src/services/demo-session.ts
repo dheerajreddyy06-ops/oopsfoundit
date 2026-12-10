@@ -118,10 +118,13 @@ async function signInExistingFirebaseSeed(
         })
       );
     }
+    if (cred.user.displayName !== fallbackDisplayName) {
+      updateProfile(cred.user, { displayName: fallbackDisplayName }).catch(() => {});
+    }
     return {
       uid: cred.user.uid,
       email: parsed.email,
-      displayName: cred.user.displayName || fallbackDisplayName,
+      displayName: fallbackDisplayName,
       isDemo: true,
       demoPersona: persona,
       firebaseUser: cred.user,

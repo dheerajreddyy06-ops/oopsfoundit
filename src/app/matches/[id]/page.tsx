@@ -16,6 +16,7 @@ import { ClaimantVerificationCard } from "@/components/matches/ClaimantVerificat
 import { FinderReviewCard } from "@/components/matches/FinderReviewCard";
 import { RecoveryPassView } from "@/components/matches/RecoveryPassView";
 import { RecoveryStepper } from "@/components/matches/RecoveryStepper";
+import { getDemoIdentity, type DemoPersona } from "@/config/demo";
 import { SECURITY_LIMITS } from "@/config/limits";
 import {
   getMatchBundle,
@@ -26,6 +27,27 @@ import {
 } from "@/services/data-client";
 import { getKnownDemoPersonaUid } from "@/services/demo-session";
 import type { ItemReport, MatchRecord } from "@/types";
+
+function resolveDemoCounterpartyPersona(
+  targetUid: string,
+  targetOwnerName: string | undefined,
+  knownSeekerUid: string | null,
+  knownFinderUid: string | null,
+  fallbackPersona: DemoPersona
+): DemoPersona | null {
+  if (knownSeekerUid && targetUid === knownSeekerUid) return "seeker";
+  if (knownFinderUid && targetUid === knownFinderUid) return "finder";
+  if (/^Demo\s*A\b/i.test(targetOwnerName || "") || /demo\.seeker/i.test(targetOwnerName || "")) {
+    return "seeker";
+  }
+  if (/^Demo\s*M\b/i.test(targetOwnerName || "") || /demo\.finder/i.test(targetOwnerName || "")) {
+    return "finder";
+  }
+  if (/^Demo\b/i.test(targetOwnerName || "")) {
+    return fallbackPersona;
+  }
+  return null;
+}
 
 export default function MatchDetailPage() {
   const params = useParams<{ id: string }>();
@@ -308,21 +330,38 @@ export default function MatchDetailPage() {
 
   const knownFinderUid = getKnownDemoPersonaUid("finder", isFirebaseMode);
   const knownSeekerUid = getKnownDemoPersonaUid("seeker", isFirebaseMode);
-  const foundLooksDemo = /^(Demo\b|demo\.finder)/i.test(
-    foundReport?.ownerName || ""
-  );
-  const lostLooksDemo = /^(Demo\b|demo\.seeker)/i.test(
-    lostReport?.ownerName || ""
-  );
+
+  const foundCounterpartyPersona = user.isDemo
+    ? resolveDemoCounterpartyPersona(
+        match.foundOwnerId,
+        foundReport?.ownerName,
+        knownSeekerUid,
+        knownFinderUid,
+        "finder"
+      )
+    : null;
+  const lostCounterpartyPersona = user.isDemo
+    ? resolveDemoCounterpartyPersona(
+        match.lostOwnerId,
+        lostReport?.ownerName,
+        knownSeekerUid,
+        knownFinderUid,
+        "seeker"
+      )
+    : null;
 
   const canSwitchToFinder = Boolean(
-    user.isDemo &&
-      (knownFinderUid ? knownFinderUid === match.foundOwnerId : foundLooksDemo)
+    user.isDemo && foundCounterpartyPersona && match.foundOwnerId !== user.uid
   );
   const canSwitchToOwner = Boolean(
-    user.isDemo &&
-      (knownSeekerUid ? knownSeekerUid === match.lostOwnerId : lostLooksDemo)
+    user.isDemo && lostCounterpartyPersona && match.lostOwnerId !== user.uid
   );
+  const finderTargetLabel = foundCounterpartyPersona
+    ? getDemoIdentity(foundCounterpartyPersona).displayName
+    : undefined;
+  const ownerTargetLabel = lostCounterpartyPersona
+    ? getDemoIdentity(lostCounterpartyPersona).displayName
+    : undefined;
 
   const attemptsUsed = Number(match.verificationAttempts || 0);
   const attemptsRemaining = Math.max(
@@ -341,6 +380,12 @@ export default function MatchDetailPage() {
         isDemoUser={user.isDemo}
         canSwitchCounterparty={
           activeRole === "finder" ? canSwitchToOwner : canSwitchToFinder
+        }
+        counterpartyPersona={
+          activeRole === "finder" ? lostCounterpartyPersona : foundCounterpartyPersona
+        }
+        counterpartyAccountLabel={
+          activeRole === "finder" ? ownerTargetLabel : finderTargetLabel
         }
         counterpartyOwnerName={
           activeRole === "finder" ? lostReport?.ownerName : foundReport?.ownerName
@@ -432,6 +477,7 @@ export default function MatchDetailPage() {
                 busyAction={busyAction}
                 isDemoUser={user.isDemo}
                 canSwitchToFinder={canSwitchToFinder}
+                finderAccountLabel={finderTargetLabel}
                 finderOwnerName={foundReport?.ownerName}
                 switchingPersona={switchingPersona}
                 onAnswerChange={(idx, val) => {
@@ -440,7 +486,11 @@ export default function MatchDetailPage() {
                   setAnswers(next);
                 }}
                 onSubmit={handleSubmitAnswers}
-                onSwitchToFinder={() => enterDemoPersona("finder")}
+                onSwitchToFinder={() =>
+                  foundCounterpartyPersona
+                    ? enterDemoPersona(foundCounterpartyPersona)
+                    : Promise.resolve()
+                }
               />
             ) : activeRole === "finder" ? (
               <FinderReviewCard
@@ -449,11 +499,16 @@ export default function MatchDetailPage() {
                 busyAction={busyAction}
                 isDemoUser={user.isDemo}
                 canSwitchToOwner={canSwitchToOwner}
+                ownerAccountLabel={ownerTargetLabel}
                 ownerDisplayName={lostReport?.ownerName}
                 switchingPersona={switchingPersona}
                 onDecisionNoteChange={setDecisionNote}
                 onDecision={handleFinderDecision}
-                onSwitchToOwner={() => enterDemoPersona("seeker")}
+                onSwitchToOwner={() =>
+                  lostCounterpartyPersona
+                    ? enterDemoPersona(lostCounterpartyPersona)
+                    : Promise.resolve()
+                }
               />
             ) : null}
           </section>

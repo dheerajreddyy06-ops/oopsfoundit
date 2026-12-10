@@ -24,6 +24,8 @@ interface RecoveryStepperProps {
   isClaimant: boolean;
   isDemoUser: boolean;
   canSwitchCounterparty: boolean;
+  counterpartyPersona: DemoPersona | null;
+  counterpartyAccountLabel?: string;
   counterpartyOwnerName?: string;
   switchingPersona: DemoPersona | null;
   onSwitchPersona: (persona: DemoPersona) => Promise<void>;
@@ -35,6 +37,8 @@ export function RecoveryStepper({
   isClaimant,
   isDemoUser,
   canSwitchCounterparty,
+  counterpartyPersona,
+  counterpartyAccountLabel,
   counterpartyOwnerName,
   switchingPersona,
   onSwitchPersona,
@@ -69,17 +73,19 @@ export function RecoveryStepper({
           <span className="rounded-full bg-[var(--ofi-oat-low)] border border-[var(--ofi-border)] px-3 py-1 text-xs font-medium text-[var(--ofi-ink)]">
             {roleLabel}
           </span>
-          {isDemoUser && (isFinder || isClaimant) && canSwitchCounterparty ? (
+          {isDemoUser && (isFinder || isClaimant) && canSwitchCounterparty && counterpartyPersona ? (
             <button
               type="button"
               disabled={switchingPersona !== null}
-              onClick={() => void onSwitchPersona(isFinder ? "seeker" : "finder")}
+              onClick={() => void onSwitchPersona(counterpartyPersona)}
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ofi-border)] bg-[var(--ofi-surface)] px-3 py-1 text-xs font-medium text-[var(--ofi-secondary-ink)] hover:bg-[var(--ofi-oat-low)] cursor-pointer disabled:cursor-wait"
             >
               {switchingPersona !== null && (
                 <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
               )}
-              <span>{isFinder ? "Switch to Owner" : "Switch to Finder"}</span>
+              <span>
+                Switch to {counterpartyAccountLabel || (isFinder ? "Owner" : "Finder")}
+              </span>
             </button>
           ) : counterpartyOwnerName ? (
             <span className="rounded-full bg-[var(--ofi-oat-low)] border border-[var(--ofi-border)] px-3 py-1 text-xs text-[var(--ofi-stone)]">

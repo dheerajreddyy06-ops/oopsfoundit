@@ -92,8 +92,8 @@ function buildActiveUserFromFirebase(fbUser: User): ActiveUser {
     uid: fbUser.uid,
     email: fbUser.email || "",
     displayName:
-      fbUser.displayName ||
       demoFallbackName ||
+      fbUser.displayName ||
       fbUser.email?.split("@")[0] ||
       "Community Member",
     isDemo: Boolean(persona),

@@ -20,6 +20,7 @@ interface ClaimantVerificationCardProps {
   busyAction: string | null;
   isDemoUser: boolean;
   canSwitchToFinder: boolean;
+  finderAccountLabel?: string;
   finderOwnerName?: string;
   switchingPersona: DemoPersona | null;
   onAnswerChange: (index: number, value: string) => void;
@@ -36,6 +37,7 @@ export function ClaimantVerificationCard({
   busyAction,
   isDemoUser,
   canSwitchToFinder,
+  finderAccountLabel,
   finderOwnerName,
   switchingPersona,
   onAnswerChange,
@@ -63,7 +65,9 @@ export function ClaimantVerificationCard({
             {switchingPersona === "finder" && (
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
             )}
-            <span>Switch to Demo Finder to review →</span>
+            <span>
+              Switch to {finderAccountLabel || "Demo Finder"} to review →
+            </span>
           </button>
         ) : (
           <div className="rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-oat-low)] p-3.5 flex flex-wrap items-center justify-between gap-3">
