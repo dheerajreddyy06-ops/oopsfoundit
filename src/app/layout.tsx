@@ -4,6 +4,7 @@ import { Newsreader, Plus_Jakarta_Sans, Source_Code_Pro } from "next/font/google
 import { AuthProvider } from "@/components/layout/AuthProvider";
 import { Navbar } from "@/components/layout/Navbar";
 import { ThemeProvider } from "@/components/layout/ThemeProvider";
+import { WelcomeTutorialModal } from "@/components/layout/WelcomeTutorialModal";
 import { THEME_STORAGE_KEY } from "@/utils/theme";
 import "./globals.css";
 
@@ -58,6 +59,7 @@ export default function RootLayout({
               Skip to main content
             </a>
             <Navbar />
+            <WelcomeTutorialModal />
             <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
               {children}
             </main>
@@ -82,6 +84,12 @@ export default function RootLayout({
                     className="hover:text-[var(--ofi-ink)] transition-colors"
                   >
                     Dashboard
+                  </Link>
+                  <Link
+                    href="/tutorial"
+                    className="hover:text-[var(--ofi-ink)] transition-colors"
+                  >
+                    Tutorial
                   </Link>
                   <span className="hidden sm:inline text-[var(--ofi-border)]" aria-hidden="true">|</span>
                   <span className="font-mono text-[var(--ofi-stone)]">
