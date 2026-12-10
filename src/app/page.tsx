@@ -79,6 +79,12 @@ export default function LandingPage() {
               <span>Browse items</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
+            <Link
+              href="/tutorial"
+              className="inline-flex items-center gap-1 min-h-[44px] px-2 text-sm font-medium text-[var(--ofi-stone)] hover:text-[var(--ofi-ink)] hover:underline"
+            >
+              <span>How it works (Tutorial)</span>
+            </Link>
           </div>
 
           {/* Editorial Three-Step Summary */}

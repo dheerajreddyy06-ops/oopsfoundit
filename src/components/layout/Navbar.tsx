@@ -35,6 +35,11 @@ const NAV_ITEMS = [
     label: "Dashboard",
     match: (p: string) => p.startsWith("/dashboard") || p.startsWith("/matches"),
   },
+  {
+    href: "/tutorial",
+    label: "Tutorial",
+    match: (p: string) => p.startsWith("/tutorial"),
+  },
 ] as const;
 
 export function Navbar() {
@@ -146,13 +151,21 @@ export function Navbar() {
           {showRoleSwitcher && (
             <div
               role="group"
-              aria-label="Demo role switcher"
+              aria-label="Demo account switcher: Owner (lost) or Finder (found)"
               className="inline-flex items-center rounded-[6px] border border-[var(--ofi-border)] bg-[var(--ofi-oat-low)] p-1 text-xs"
             >
               {(
                 [
-                  { id: "seeker", label: "Owner", hint: "Switch to Owner mode (Alex)" },
-                  { id: "finder", label: "Finder", hint: "Switch to Finder mode (Maya)" },
+                  {
+                    id: "seeker",
+                    label: "Owner",
+                    hint: "Switch to Demo Owner account (Alex) — for reporting or claiming lost items",
+                  },
+                  {
+                    id: "finder",
+                    label: "Finder",
+                    hint: "Switch to Demo Finder account (Maya) — for posting found items and approving owners",
+                  },
                 ] as const
               ).map((roleOption) => {
                 const isActive = Boolean(
@@ -305,7 +318,7 @@ export function Navbar() {
           {showRoleSwitcher && (
             <div className="pt-2 border-t border-[var(--ofi-border)] flex flex-wrap items-center gap-2">
               <span className="text-xs text-[var(--ofi-stone)] w-full">
-                Demo workspace switch:
+                Switch demo account:
               </span>
               <button
                 type="button"

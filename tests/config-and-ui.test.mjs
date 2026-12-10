@@ -213,5 +213,5 @@ test("parseJsonSafe, deriveDemoSecret, logger, scrypt edge checks, and owner dis
   assert.equal(res.remaining, 4);
 
   assert.equal(formatPublicOwnerName("Demo Finder (Maya)"), "Demo M.");
-  assert.equal(formatPublicOwnerName("Demo Seeker (Alex)"), "Demo A.");
+  assert.equal(formatPublicOwnerName("Demo Owner (Alex)"), "Demo A.");
 });

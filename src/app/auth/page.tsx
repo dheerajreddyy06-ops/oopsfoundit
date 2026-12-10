@@ -328,9 +328,10 @@ export default function AuthPage() {
                 Test the full two-party recovery loop instantly
               </h2>
               <p className="text-sm text-[var(--ofi-stone)] leading-relaxed">
-                Switch cleanly between <strong>Demo Finder (Maya)</strong> and{" "}
-                <strong>Demo Seeker (Alex)</strong> without hardcoded passwords.
-                You can also switch directly from the navigation bar on any page.
+                Switch cleanly between <strong>Demo Finder (Maya)</strong>{" "}
+                (found items &amp; questions) and{" "}
+                <strong>Demo Owner (Alex)</strong> (lost items &amp; claiming)
+                without passwords. You can also switch from the top navigation bar.
               </p>
             </div>
 
@@ -346,12 +347,12 @@ export default function AuthPage() {
                     Enter as Demo Finder (Maya)
                   </span>
                   <span className="rounded-full bg-[var(--ofi-primary-container)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ofi-primary-ink)]">
-                    Finder
+                    Finder · Found items
                   </span>
                 </div>
                 <p className="text-xs text-[var(--ofi-stone)] mt-1">
-                  Report a found item with private clues, review claims, and
-                  approve handover.
+                  Post an item you found, write secret questions, check the owner&apos;s
+                  approximate answers, and approve handover.
                 </p>
               </button>
 
@@ -363,15 +364,15 @@ export default function AuthPage() {
               >
                 <div className="flex items-center justify-between">
                   <span className="font-serif text-lg font-medium text-[var(--ofi-ink)]">
-                    Enter as Demo Seeker (Alex)
+                    Enter as Demo Owner (Alex)
                   </span>
                   <span className="rounded-full bg-[var(--ofi-secondary-container)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ofi-secondary-ink)]">
-                    Owner
+                    Owner · Lost items
                   </span>
                 </div>
                 <p className="text-xs text-[var(--ofi-stone)] mt-1">
-                  Report a lost item or claim a found item, answer security
-                  checks, and unlock pickup info.
+                  Report a lost item or click &ldquo;This is mine&rdquo; on a found post,
+                  give approximate answers, and unlock pickup info once confirmed.
                 </p>
               </button>
             </div>

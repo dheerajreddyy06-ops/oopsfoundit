@@ -31,8 +31,14 @@ const DRAFT_KEY = "lfd_draft_lost_v1";
 
 export default function ReportLostPage() {
   const router = useRouter();
-  const { user, loading: authLoading, getCallerSession, refreshNotifications } =
-    useAuth();
+  const {
+    user,
+    loading: authLoading,
+    switchingPersona,
+    enterDemoPersona,
+    getCallerSession,
+    refreshNotifications,
+  } = useAuth();
 
   const {
     title,
@@ -289,6 +295,27 @@ export default function ReportLostPage() {
           aria-label="Lost item report form"
           className="lg:col-span-8 ofi-card p-6 lg:p-8 space-y-6"
         >
+          {user.isDemo && user.demoPersona === "finder" && (
+            <div
+              role="status"
+              className="ofi-alert-warning flex flex-wrap items-center justify-between gap-3 text-xs"
+            >
+              <span>
+                You are currently signed in as <strong>Demo Finder (Maya)</strong>.
+                To report an item you lost and test claiming later, switch to{" "}
+                <strong>Demo Owner (Alex)</strong> first.
+              </span>
+              <button
+                type="button"
+                disabled={switchingPersona !== null}
+                onClick={() => void enterDemoPersona("seeker")}
+                className="ofi-btn-secondary min-h-[34px] px-3 text-xs shrink-0"
+              >
+                Switch to Demo Owner (Alex)
+              </button>
+            </div>
+          )}
+
           {error && (
             <div role="alert" className="ofi-alert-error">
               {error}

@@ -22,8 +22,14 @@ const DRAFT_KEY = "lfd_draft_found_v1";
 
 export default function ReportFoundPage() {
   const router = useRouter();
-  const { user, loading: authLoading, getCallerSession, refreshNotifications } =
-    useAuth();
+  const {
+    user,
+    loading: authLoading,
+    switchingPersona,
+    enterDemoPersona,
+    getCallerSession,
+    refreshNotifications,
+  } = useAuth();
 
   const {
     title,
@@ -252,6 +258,27 @@ export default function ReportFoundPage() {
           aria-label="Found item report form"
           className="lg:col-span-8 ofi-card p-6 lg:p-8 space-y-6"
         >
+          {user.isDemo && user.demoPersona === "seeker" && (
+            <div
+              role="status"
+              className="ofi-alert-warning flex flex-wrap items-center justify-between gap-3 text-xs"
+            >
+              <span>
+                You are currently signed in as <strong>Demo Owner (Alex)</strong>.
+                To post a found item that the owner can claim separately, switch
+                to <strong>Demo Finder (Maya)</strong> first.
+              </span>
+              <button
+                type="button"
+                disabled={switchingPersona !== null}
+                onClick={() => void enterDemoPersona("finder")}
+                className="ofi-btn-secondary min-h-[34px] px-3 text-xs shrink-0"
+              >
+                Switch to Demo Finder (Maya)
+              </button>
+            </div>
+          )}
+
           {error && (
             <div role="alert" className="ofi-alert-error">
               {error}

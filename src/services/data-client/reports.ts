@@ -242,7 +242,7 @@ export async function claimFoundReportDirectly(
   }
   if (foundReport.ownerId === session.uid) {
     throw new Error(
-      "You cannot claim your own found report. Switch to Demo Seeker or another account to test ownership verification."
+      "You cannot claim your own found report. Switch to Demo Owner (Alex) or another account to test ownership verification."
     );
   }
 

@@ -49,8 +49,9 @@ export function ClaimantVerificationCard({
           Waiting for the finder to confirm
         </h2>
         <p className="text-sm text-[var(--ofi-stone)]">
-          Your answers have been sent securely. As soon as the finder approves,
-          pickup instructions will appear here.
+          Your approximate answers have been sent safely. Automatic approval is
+          turned off for safety—pickup details only unlock after the finder
+          reviews your response and clicks Confirm.
         </p>
         {isDemoUser && canSwitchToFinder ? (
           <button
@@ -100,6 +101,12 @@ export function ClaimantVerificationCard({
           </span>
         </div>
       </div>
+
+      <p className="text-xs text-[var(--ofi-stone)] bg-[var(--ofi-oat-low)] border border-[var(--ofi-border)] rounded-[6px] px-3 py-2">
+          Give your best approximate answer—exact wording or spelling is not
+          required. For security, the finder manually reviews answers before
+          sharing pickup instructions (no automatic approval).
+        </p>
 
       {activeQuestions.map((question, idx) => (
         <div key={idx} className="space-y-1.5">

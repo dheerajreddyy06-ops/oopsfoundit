@@ -17,7 +17,7 @@ export const DEMO_IDENTITIES: Record<DemoPersona, DemoIdentity> = {
   },
   seeker: {
     uid: "demo-seeker-account",
-    displayName: "Demo Seeker (Alex)",
+    displayName: "Demo Owner (Alex)",
     email: "demo.seeker@casefile.local",
   },
 };
