@@ -400,7 +400,7 @@ export default function MatchDetailPage() {
                     className={`h-5 w-5 mt-0.5 shrink-0 ${
                       match.status === "recovered"
                         ? "text-[#2D6A4F]"
-                        : "text-[#78736A]"
+                        : "text-[#5C5850]"
                     }`}
                   />
                   <div>

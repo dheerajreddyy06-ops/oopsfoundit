@@ -67,7 +67,7 @@ export const CaseCard = React.memo(function CaseCard({
             className="h-full w-full object-cover"
           />
         ) : (
-          <div className="text-center px-4 text-[#78736A]">
+          <div className="text-center px-4 text-[#5C5850]">
             <Tag className="h-6 w-6 mx-auto mb-1 opacity-70" />
             <span className="text-[11px] font-mono uppercase tracking-wider">
               No photo provided
@@ -93,7 +93,7 @@ export const CaseCard = React.memo(function CaseCard({
           </span>
         </div>
 
-        <span className="absolute top-3 right-3 rounded-[4px] bg-white/95 border border-[#E4DFD3] px-2 py-0.5 text-[11px] font-mono text-[#78736A] tabular-nums">
+        <span className="absolute top-3 right-3 rounded-[4px] bg-white/95 border border-[#E4DFD3] px-2 py-0.5 text-[11px] font-mono text-[#5C5850] tabular-nums">
           {report.caseNumber || `REF-${report.id.slice(0, 4).toUpperCase()}`}
         </span>
       </div>

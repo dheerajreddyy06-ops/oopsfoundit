@@ -42,8 +42,16 @@ export default function RootLayout({
     >
       <body className="min-h-screen bg-[#FAF8F4] text-[#1F1E1B] font-sans antialiased flex flex-col">
         <AuthProvider>
+          <a
+            href="#main-content"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-[6px] focus:bg-[#2D4A3E] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
+          >
+            Skip to main content
+          </a>
           <Navbar />
-          <main className="flex-1">{children}</main>
+          <main id="main-content" className="flex-1">
+            {children}
+          </main>
           <footer className="bg-[#FAF8F4] border-t border-[#E4DFD3] py-6 mt-12">
             <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#5C5850]">
               <span>Oops! Found It · Thoughtful AI-assisted item recovery</span>
@@ -67,7 +75,7 @@ export default function RootLayout({
                   Dashboard
                 </Link>
                 <span className="hidden sm:inline text-[#E4DFD3]">|</span>
-                <span className="font-mono text-[#78736A]">
+                <span className="font-mono text-[#5C5850]">
                   AI advisory only · Human verification required
                 </span>
               </div>

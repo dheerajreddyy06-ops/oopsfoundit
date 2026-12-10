@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyRequestCaller } from "@/services/auth-verify";
 import { analyzeItemImage } from "@/services/gemini";
 import { logApiEvent } from "@/utils/logger";
+import { isAllowedImageSourceUrl } from "@/utils/validation";
 import {
   checkRateLimit,
   getClientIp,
@@ -76,6 +77,13 @@ export async function POST(req: NextRequest) {
     if (!imageInput) {
       return NextResponse.json(
         { error: "Provide imageUrl or base64Data + mimeType." },
+        { status: 400 }
+      );
+    }
+
+    if (!isAllowedImageSourceUrl(imageInput)) {
+      return NextResponse.json(
+        { error: "Unsupported or untrusted image source URL." },
         { status: 400 }
       );
     }

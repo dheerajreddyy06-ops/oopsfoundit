@@ -170,6 +170,8 @@ export function Navbar() {
           <button
             type="button"
             aria-label="Toggle navigation menu"
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-nav-menu"
             onClick={() => setMobileOpen((prev) => !prev)}
             className="inline-flex items-center justify-center w-[44px] h-[44px] rounded-[6px] border border-[#E4DFD3] bg-white text-[#1F1E1B] hover:bg-[#F5F1E8]"
           >
@@ -180,7 +182,10 @@ export function Navbar() {
 
       {/* Mobile Dropdown */}
       {mobileOpen && (
-        <div className="md:hidden border-b border-[#E4DFD3] bg-white px-4 py-3 space-y-2">
+        <div
+          id="mobile-nav-menu"
+          className="md:hidden border-b border-[#E4DFD3] bg-white px-4 py-3 space-y-2"
+        >
           <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
             {navItems.map((item) => {
               const active = item.match(pathname);

@@ -454,7 +454,7 @@ function DashboardContent() {
                               className="w-full h-36 object-cover rounded-[6px] border border-[#E4DFD3]"
                             />
                           ) : (
-                            <div className="w-full h-36 rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] flex flex-col items-center justify-center text-[#78736A] gap-1">
+                            <div className="w-full h-36 rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] flex flex-col items-center justify-center text-[#5C5850] gap-1">
                               <Tag className="h-5 w-5 opacity-70" />
                               <span className="text-[11px] font-mono">
                                 {match.casePairCode}
@@ -473,7 +473,7 @@ function DashboardContent() {
                               )}
                               <span>{statusInfo.label}</span>
                             </span>
-                            <span className="font-mono text-xs text-[#78736A] tabular-nums">
+                            <span className="font-mono text-xs text-[#5C5850] tabular-nums">
                               {pct}% · {match.casePairCode}
                             </span>
                           </div>

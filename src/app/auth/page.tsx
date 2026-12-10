@@ -108,7 +108,10 @@ export default function AuthPage() {
       )}
 
       {error && (
-        <div className="rounded-[6px] border border-[#A63D2D]/30 bg-[#FAE8E4] p-4 text-sm text-[#7A281C]">
+        <div
+          role="alert"
+          className="rounded-[6px] border border-[#A63D2D]/30 bg-[#FAE8E4] p-4 text-sm text-[#7A281C]"
+        >
           {error}
         </div>
       )}

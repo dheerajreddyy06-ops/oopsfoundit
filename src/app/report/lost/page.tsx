@@ -263,7 +263,10 @@ export default function ReportLostPage() {
         {/* Right Guided Form Card */}
         <section className="lg:col-span-8 bg-white border border-[#E4DFD3] rounded-[10px] p-6 lg:p-8 space-y-6">
           {error && (
-            <div className="rounded-[6px] border border-[#A63D2D]/30 bg-[#FAE8E4] p-4 text-sm text-[#7A281C]">
+            <div
+              role="alert"
+              className="rounded-[6px] border border-[#A63D2D]/30 bg-[#FAE8E4] p-4 text-sm text-[#7A281C]"
+            >
               {error}
             </div>
           )}

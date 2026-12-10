@@ -140,3 +140,69 @@ export function sanitizeExtractedAttributes(
     extractionMode: mode,
   };
 }
+
+const LOCAL_MEDIA_URL_RE = /^\/api\/local-media\/[a-zA-Z0-9._-]+$/;
+const DATA_IMAGE_URL_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
+/**
+ * Validates that an image URL sent to server-side analysis points only to
+ * safe inline image payloads, local stored media, or trusted object storage hosts (SSRF guard).
+ */
+export function isAllowedImageSourceUrl(rawUrl: string): boolean {
+  const val = rawUrl.trim();
+  if (!val || val.length > 10 * 1024 * 1024) return false;
+  if (LOCAL_MEDIA_URL_RE.test(val)) return true;
+  if (DATA_IMAGE_URL_RE.test(val)) return true;
+
+  try {
+    const parsed = new URL(val);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host.endsWith(".public.blob.vercel-storage.com") ||
+      host.endsWith(".blob.vercel-storage.com") ||
+      host === "firebasestorage.googleapis.com" ||
+      host === "storage.googleapis.com"
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Inspects file header magic bytes to reject spoofed non-image uploads.
+ */
+export function validateImageMagicBytes(
+  bytes: Uint8Array,
+  mimeType: string
+): boolean {
+  if (bytes.length < 12) return false;
+  if (mimeType === "image/jpeg") {
+    return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  if (mimeType === "image/png") {
+    return (
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a
+    );
+  }
+  if (mimeType === "image/webp") {
+    return (
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50
+    );
+  }
+  return false;
+}
