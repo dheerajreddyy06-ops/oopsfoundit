@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import type {
   ItemReport,
@@ -19,7 +20,8 @@ export interface LocalSandboxDatabase {
   notifications: Record<string, NotificationItem>;
 }
 
-const DB_PATH = path.join(process.cwd(), ".local-demo-db.json");
+const DB_DIR = process.env.VERCEL ? os.tmpdir() : process.cwd();
+const DB_PATH = path.join(DB_DIR, ".local-demo-db.json");
 
 const EMPTY_DB: LocalSandboxDatabase = {
   users: {},
@@ -32,12 +34,13 @@ const EMPTY_DB: LocalSandboxDatabase = {
 };
 
 let writeQueue: Promise<unknown> = Promise.resolve();
+let memoryFallback: LocalSandboxDatabase | null = null;
 
 export async function readLocalDb(): Promise<LocalSandboxDatabase> {
   try {
     const raw = await fs.readFile(DB_PATH, "utf8");
     const parsed = JSON.parse(raw) as Partial<LocalSandboxDatabase>;
-    return {
+    const normalized: LocalSandboxDatabase = {
       users: parsed.users || {},
       passwordHashes: parsed.passwordHashes || {},
       reports: parsed.reports || {},
@@ -46,8 +49,10 @@ export async function readLocalDb(): Promise<LocalSandboxDatabase> {
       matches: parsed.matches || {},
       notifications: parsed.notifications || {},
     };
+    memoryFallback = normalized;
+    return normalized;
   } catch {
-    return structuredClone(EMPTY_DB);
+    return memoryFallback ? structuredClone(memoryFallback) : structuredClone(EMPTY_DB);
   }
 }
 
@@ -57,9 +62,14 @@ export async function updateLocalDb<T>(
   const run = async () => {
     const db = await readLocalDb();
     const result = await mutator(db);
-    const tmpPath = `${DB_PATH}.tmp`;
-    await fs.writeFile(tmpPath, JSON.stringify(db, null, 2), "utf8");
-    await fs.rename(tmpPath, DB_PATH);
+    memoryFallback = db;
+    try {
+      const tmpPath = `${DB_PATH}.tmp`;
+      await fs.writeFile(tmpPath, JSON.stringify(db, null, 2), "utf8");
+      await fs.rename(tmpPath, DB_PATH);
+    } catch (err) {
+      console.warn("[local-store] Falling back to in-memory sandbox store:", err);
+    }
     return result;
   };
 

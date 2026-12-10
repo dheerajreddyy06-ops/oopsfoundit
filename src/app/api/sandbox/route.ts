@@ -96,7 +96,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   if (isServerFirebaseConfigured()) return sandboxDisabledResponse();
 
-  const body = (await req.json()) as {
+  try {
+    const body = (await req.json()) as {
     action:
       | "sandboxRegister"
       | "sandboxSignIn"
@@ -297,12 +298,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
   return NextResponse.json(result);
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Sandbox request failed." },
+      { status: 500 }
+    );
+  }
 }
 
 export async function PATCH(req: NextRequest) {
   if (isServerFirebaseConfigured()) return sandboxDisabledResponse();
 
-  const caller = await verifyRequestCaller(req);
+  try {
+    const caller = await verifyRequestCaller(req);
   if (!caller) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -442,4 +450,10 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
   return NextResponse.json(result);
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Sandbox request failed." },
+      { status: 500 }
+    );
+  }
 }

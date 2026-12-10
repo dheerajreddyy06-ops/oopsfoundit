@@ -65,6 +65,15 @@ const SANDBOX_STORAGE_KEY = "lfd_sandbox_user_v1";
 const LEGACY_DEMO_CREDS_PREFIX = "lfd_demo_ephemeral_v1_";
 const DEMO_SEED_PREFIX = "lfd_demo_seed_v2_";
 
+async function parseJsonSafe<T>(res: Response): Promise<T> {
+  const text = await res.text();
+  try {
+    return text ? (JSON.parse(text) as T) : ({} as T);
+  } catch {
+    return {} as T;
+  }
+}
+
 function formatAuthError(err: unknown): Error {
   const code =
     typeof err === "object" && err !== null && "code" in err
@@ -326,10 +335,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           password,
         }),
       });
-      const data = (await res.json()) as {
+      const data = await parseJsonSafe<{
         user?: UserProfile;
         error?: string;
-      };
+      }>(res);
       if (!res.ok || !data.user) {
         throw new Error(data.error || "Invalid email or password.");
       }
@@ -403,10 +412,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           displayName,
         }),
       });
-      const data = (await res.json()) as {
+      const data = await parseJsonSafe<{
         user?: UserProfile;
         error?: string;
-      };
+      }>(res);
       if (!res.ok || !data.user) {
         throw new Error(data.error || "Registration failed.");
       }
@@ -484,7 +493,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         body: JSON.stringify({ persona }),
       });
       if (!checkRes.ok) {
-        const err = (await checkRes.json()) as { error?: string };
+        const err = await parseJsonSafe<{ error?: string }>(checkRes);
         throw new Error(err.error || "Demo Workspace is currently disabled.");
       }
 
