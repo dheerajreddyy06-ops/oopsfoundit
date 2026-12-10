@@ -10,12 +10,12 @@ Browser UI (Full-width App Router pages, Light/Dark Themes, WCAG 2.1 AA)
   ├── AuthProvider -> src/services/demo-session.ts (queued switch mutex, local/Firebase sync)
   ├── / (Editorial overview + recent posts)
   ├── /auth (Email/Password, Google Sign-In, gated Demo Personas)
-  ├── /explore (Live search, filters, ClaimModal focus-trapped dialog)
-  ├── /report/lost & /report/found (ImageUploadExtractor + shared ReportDetailsFields + clues)
-  ├── /dashboard -> DashboardStats, MatchListCard, NotificationsPanel
-  └── /matches/[id] -> RecoveryStepper, ClaimantVerificationCard, FinderReviewCard, RecoveryPassView
+  ├── /explore (Live <search> filter, CaseCard articles, ClaimModal focus-trapped dialog)
+  ├── /report/lost & /report/found (ImageUploadExtractor + VisualAttributesEditor + ReportDetailsFields)
+  ├── /dashboard -> Arrow-navigable tabs, DashboardStats, MatchListCard, NotificationsPanel
+  └── /matches/[id] -> <nav><ol> RecoveryStepper, ClaimantVerificationCard, FinderReviewCard, RecoveryPassView
           │
-          ▼  (guardApiRoute: Origin/CSRF check + Auth + Rate Limit + Bounded JSON + Error Scrub)
+          ▼  (guardApiRoute: Origin/CSRF, Auth, Rate Limit, prototype-safe JSON, Cache-Control: no-store)
 Next.js API Route Handlers (src/app/api/*)
   ├── /api/upload             -> Magic-byte verification + Blob/local-disk adapter
   ├── /api/local-media/[file] -> Canonical path-prefix guard + CORP: same-origin
@@ -29,15 +29,18 @@ Next.js API Route Handlers (src/app/api/*)
           │
           ▼
 Domain Services, Centralized Config & Pure Utilities
-  ├── src/config/limits.ts       -> Bounds, rate limits, pagination, endpoints, media policy
+  ├── src/config/limits.ts       -> API_ENDPOINTS, bounds, rate limits, pagination, media & security policy
   ├── src/config/matching.ts     -> Weights, thresholds, SCORING_CONFIG, model defaults
   ├── src/utils/theme.ts         -> Pure Light/Dark preference resolution & storage helpers
   ├── src/utils/scoring.ts       -> O(n) tokenization, 5-factor scoring, fallback Q&A eval
-  ├── src/utils/api-security.ts  -> CSRF Same-Origin, sandbox UID validation, redaction
+  ├── src/utils/api-security.ts  -> CSRF Same-Origin, UID validation, no-store headers, redaction
+  ├── src/utils/rate-limit.ts    -> Trusted platform IP, sliding-window cap, prototype-safe JSON
   ├── src/utils/crypto.ts        -> Production-fail-closed AES-256-GCM cipher helpers
   ├── src/utils/password.ts      -> Scrypt + crypto.timingSafeEqual
   ├── src/utils/validation.ts    -> SSRF host guard, magic bytes, PII redaction, clamping
   ├── src/services/api-guard.ts  -> Shared Route Handler middleware/guard wrapper
+  ├── src/services/gemini-prompts.ts -> Structured Vision, matching, question & advisory prompts
+  ├── src/services/data-client/  -> Focused query reads (queries.ts) & mutations (reports.ts)
   └── src/services/*             -> Auth JWT RS256 verification, Firestore REST, Gemini, storage
 ```
 

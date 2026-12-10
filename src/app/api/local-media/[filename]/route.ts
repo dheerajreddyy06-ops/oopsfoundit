@@ -1,7 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
+import { MEDIA_POLICY } from "@/config/limits";
 import { getLocalUploadsDir } from "@/services/storage";
+import { noStoreInit } from "@/utils/api-security";
 
 const SAFE_FILENAME_RE = /^[a-zA-Z0-9._-]+$/;
 
@@ -20,20 +22,20 @@ export async function GET(
   const { filename } = await context.params;
   const safeName = path.basename(filename);
 
-  if (!SAFE_FILENAME_RE.test(safeName)) {
-    return NextResponse.json({ error: "Invalid filename." }, { status: 400 });
+  if (!filename || filename !== safeName || !SAFE_FILENAME_RE.test(safeName)) {
+    return NextResponse.json({ error: "Invalid filename." }, noStoreInit(400));
   }
 
   const mimeType = getMimeType(safeName);
   if (!mimeType) {
-    return NextResponse.json({ error: "Unsupported file type." }, { status: 400 });
+    return NextResponse.json({ error: "Unsupported file type." }, noStoreInit(400));
   }
 
   try {
     const baseDir = path.resolve(getLocalUploadsDir());
     const filePath = path.resolve(baseDir, safeName);
     if (!filePath.startsWith(`${baseDir}${path.sep}`)) {
-      return NextResponse.json({ error: "Invalid filename." }, { status: 400 });
+      return NextResponse.json({ error: "Invalid filename." }, noStoreInit(400));
     }
     const bytes = await fs.readFile(filePath);
     return new NextResponse(bytes, {
@@ -43,10 +45,10 @@ export async function GET(
         "Content-Disposition": "inline",
         "X-Content-Type-Options": "nosniff",
         "Cross-Origin-Resource-Policy": "same-origin",
-        "Cache-Control": "public, max-age=31536000, immutable",
+        "Cache-Control": `public, max-age=${MEDIA_POLICY.mediaCacheMaxAgeSec}, immutable`,
       },
     });
   } catch {
-    return NextResponse.json({ error: "Media not found." }, { status: 404 });
+    return NextResponse.json({ error: "Media not found." }, noStoreInit(404));
   }
 }

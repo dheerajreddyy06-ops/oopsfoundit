@@ -8,6 +8,9 @@ const rootDir = process.cwd();
 /** Registers a lightweight Node module hook so tests can import `@/` TypeScript files directly. */
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier === "next/server") {
+      return nextResolve("next/server.js", context);
+    }
     if (specifier.startsWith("@/")) {
       const target = path.join(rootDir, "src", specifier.slice(2));
       const resolved = existsSync(`${target}.ts`)

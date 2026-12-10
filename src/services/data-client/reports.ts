@@ -1,31 +1,28 @@
 "use client";
 
 /**
- * Client report intake, paginated Explore queries, Dashboard data loading,
- * and AI match scanning helpers (Firebase Firestore or Local Sandbox).
+ * @module services/data-client/reports
+ * Client report creation, encrypted clue sealing calls, direct claims,
+ * and match creation helpers across Firebase Firestore and Local Sandbox.
  */
 
 import {
   Timestamp,
   collection,
   doc,
-  getDoc,
   getDocs,
-  limit,
-  orderBy,
   query,
   setDoc,
-  startAfter,
   updateDoc,
   where,
 } from "firebase/firestore";
 import { getFirebaseDb, isFirebaseConfigured } from "@/config/firebase-client";
+import { API_ENDPOINTS, FIELD_LIMITS, MEDIA_POLICY } from "@/config/limits";
 import type {
   ExtractedAttributes,
   ItemCategory,
   ItemReport,
   MatchRecord,
-  NotificationItem,
   PrivateClue,
   PrivateVerificationData,
   ReportType,
@@ -46,8 +43,6 @@ import {
   buildAuthHeaders,
   createNotificationRecord,
   normalizeMatch,
-  normalizeNotification,
-  normalizeReport,
 } from "./shared";
 
 export interface CreateReportInput {
@@ -64,146 +59,11 @@ export interface CreateReportInput {
   handoffInstructions?: string;
 }
 
-export async function listPublicReports(maxItems = 24): Promise<ItemReport[]> {
-  const page = await listPublicReportsPage(maxItems);
-  return page.reports;
-}
-
-export async function listPublicReportsPage(
-  pageSize = 24,
-  afterCreatedAtIso?: string
-): Promise<{
-  reports: ItemReport[];
-  hasMore: boolean;
-  nextCursor: string | null;
-}> {
-  if (isFirebaseConfigured()) {
-    const db = getFirebaseDb();
-    if (!db) return { reports: [], hasMore: false, nextCursor: null };
-
-    const constraints = [
-      orderBy("createdAt", "desc"),
-      ...(afterCreatedAtIso
-        ? [startAfter(Timestamp.fromDate(new Date(afterCreatedAtIso)))]
-        : []),
-      limit(pageSize + 1),
-    ];
-
-    const q = query(collection(db, "reports"), ...constraints);
-    const snap = await getDocs(q);
-    const hasMore = snap.docs.length > pageSize;
-    const docs = snap.docs.slice(0, pageSize);
-    const reports = docs.map((d) => normalizeReport(d.id, d.data()));
-    const nextCursor =
-      hasMore && reports.length > 0
-        ? reports[reports.length - 1].createdAt
-        : null;
-    return { reports, hasMore, nextCursor };
-  }
-
-  const params = new URLSearchParams({ limit: String(pageSize) });
-  if (afterCreatedAtIso) params.set("cursor", afterCreatedAtIso);
-
-  const res = await fetch(`/api/sandbox?${params.toString()}`, {
-    cache: "no-store",
-  });
-  if (!res.ok) return { reports: [], hasMore: false, nextCursor: null };
-  const data = (await res.json()) as {
-    reports?: ItemReport[];
-    hasMore?: boolean;
-    nextCursor?: string | null;
-  };
-  return {
-    reports: data.reports || [],
-    hasMore: Boolean(data.hasMore),
-    nextCursor: data.nextCursor || null,
-  };
-}
-
-export async function getUserDashboardData(session: CallerSession): Promise<{
-  reports: ItemReport[];
-  matches: MatchRecord[];
-  notifications: NotificationItem[];
-}> {
-  if (isFirebaseConfigured()) {
-    const db = getFirebaseDb();
-    if (!db) return { reports: [], matches: [], notifications: [] };
-
-    // Single-field where queries + scoped counterparty doc lookups avoid composite indexes and global scans.
-    const [myReportsSnap, lostMatchesSnap, foundMatchesSnap, notifSnap] =
-      await Promise.all([
-        getDocs(
-          query(collection(db, "reports"), where("ownerId", "==", session.uid))
-        ),
-        getDocs(
-          query(collection(db, "matches"), where("lostOwnerId", "==", session.uid))
-        ),
-        getDocs(
-          query(collection(db, "matches"), where("foundOwnerId", "==", session.uid))
-        ),
-        getDocs(
-          query(collection(db, "notifications"), where("userId", "==", session.uid))
-        ),
-      ]);
-
-    const matchMap = new Map<string, MatchRecord>();
-    for (const d of [...lostMatchesSnap.docs, ...foundMatchesSnap.docs]) {
-      matchMap.set(d.id, normalizeMatch(d.id, d.data()));
-    }
-    const matches = Array.from(matchMap.values()).sort((a, b) =>
-      b.updatedAt.localeCompare(a.updatedAt)
-    );
-
-    const reportMap = new Map<string, ItemReport>();
-    for (const d of myReportsSnap.docs) {
-      reportMap.set(d.id, normalizeReport(d.id, d.data()));
-    }
-
-    const referencedIds = new Set<string>();
-    for (const m of matches) {
-      if (m.lostReportId && !reportMap.has(m.lostReportId)) {
-        referencedIds.add(m.lostReportId);
-      }
-      if (m.foundReportId && !reportMap.has(m.foundReportId)) {
-        referencedIds.add(m.foundReportId);
-      }
-    }
-
-    if (referencedIds.size > 0) {
-      const counterpartySnaps = await Promise.all(
-        Array.from(referencedIds).map((id) => getDoc(doc(db, "reports", id)))
-      );
-      for (const snap of counterpartySnaps) {
-        if (snap.exists()) {
-          reportMap.set(snap.id, normalizeReport(snap.id, snap.data()));
-        }
-      }
-    }
-
-    const reports = Array.from(reportMap.values()).sort((a, b) =>
-      b.createdAt.localeCompare(a.createdAt)
-    );
-
-    const notifications = notifSnap.docs
-      .map((d) => normalizeNotification(d.id, d.data()))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-
-    return { reports, matches, notifications };
-  }
-
-  const headers = await buildAuthHeaders(session);
-  const res = await fetch("/api/sandbox", { headers, cache: "no-store" });
-  if (!res.ok) return { reports: [], matches: [], notifications: [] };
-  const data = (await res.json()) as {
-    reports?: ItemReport[];
-    matches?: MatchRecord[];
-    notifications?: NotificationItem[];
-  };
-  return {
-    reports: data.reports || [],
-    matches: data.matches || [],
-    notifications: data.notifications || [],
-  };
+function generateCasePairCode(): string {
+  const num = Math.floor(
+    MEDIA_POLICY.casePairCodeMin + Math.random() * MEDIA_POLICY.casePairCodeSpan
+  );
+  return `M-${num}`;
 }
 
 async function persistMatchAndNotify(
@@ -246,7 +106,7 @@ async function persistMatchAndNotify(
 
   const matchRecord: MatchRecord = {
     id: crypto.randomUUID(),
-    casePairCode: `M-${Math.floor(1000 + Math.random() * 9000)}`,
+    casePairCode: generateCasePairCode(),
     lostReportId: matchInput.lostReportId,
     foundReportId: matchInput.foundReportId,
     lostOwnerId: matchInput.lostOwnerId,
@@ -287,7 +147,7 @@ async function persistMatchAndNotify(
       ]);
     }
   } else {
-    const res = await fetch("/api/sandbox", {
+    const res = await fetch(API_ENDPOINTS.sandbox, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify({ action: "createMatch", match: matchRecord }),
@@ -333,7 +193,7 @@ export async function runMatchScanForReport(
 ): Promise<MatchRecord[]> {
   const headers = await buildAuthHeaders(session);
 
-  const matchRes = await fetch("/api/match", {
+  const matchRes = await fetch(API_ENDPOINTS.match, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify({
@@ -395,21 +255,26 @@ export async function claimFoundReportDirectly(
     type: "lost",
     ownerId: session.uid,
     ownerName: formatPublicOwnerName(session.displayName || session.email),
-    title: foundReport.title,
+    title: sanitizeText(foundReport.title, FIELD_LIMITS.title),
     category: foundReport.category,
-    description: claimDetails.description.trim(),
+    description: sanitizeText(claimDetails.description, FIELD_LIMITS.description),
     imageUrl: null,
     extractedAttributes: {
       colors: foundReport.extractedAttributes.colors,
       material: foundReport.extractedAttributes.material,
       brandOrModel: foundReport.extractedAttributes.brandOrModel,
       distinguishingMarks: [],
-      summary: claimDetails.description.trim(),
+      summary: sanitizeText(claimDetails.description, FIELD_LIMITS.summary),
       extractionMode: "manual",
     },
     eventDate: foundReport.eventDate,
-    locationArea: claimDetails.locationArea.trim() || "Approximate / Not sure",
-    locationLandmark: claimDetails.locationLandmark.trim() || "",
+    locationArea:
+      sanitizeText(claimDetails.locationArea, FIELD_LIMITS.locationArea) ||
+      "Approximate / Not sure",
+    locationLandmark: sanitizeText(
+      claimDetails.locationLandmark,
+      FIELD_LIMITS.locationLandmark
+    ),
     status: "active",
     sealedClues: null,
     verificationQuestions: [],
@@ -427,7 +292,7 @@ export async function claimFoundReportDirectly(
       updatedAt: nowTs,
     });
   } else {
-    const saveRes = await fetch("/api/sandbox", {
+    const saveRes = await fetch(API_ENDPOINTS.sandbox, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify({ action: "createReport", report: lostReport }),
@@ -482,7 +347,7 @@ export async function createReportAndRunMatching(
     if (clues.length === 0) {
       throw new Error("Please add at least 1 private ownership clue.");
     }
-    const sealRes = await fetch("/api/seal-clues", {
+    const sealRes = await fetch(API_ENDPOINTS.sealClues, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify({
@@ -497,7 +362,9 @@ export async function createReportAndRunMatching(
       error?: string;
     };
     if (!sealRes.ok || !sealData.sealedClues) {
-      throw new Error(sealData.error || "Unable to seal private verification clues.");
+      throw new Error(
+        sealData.error || "Unable to seal private verification clues."
+      );
     }
     sealedClues = sealData.sealedClues;
     verificationQuestions = sealData.verificationQuestions || [];
@@ -505,7 +372,7 @@ export async function createReportAndRunMatching(
       ownerId: session.uid,
       clues,
       handoffInstructions:
-        input.handoffInstructions?.trim() ||
+        sanitizeText(input.handoffInstructions, FIELD_LIMITS.handoff) ||
         "Coordinate pickup at a well-lit public location.",
       updatedAt: now,
     };
@@ -517,14 +384,17 @@ export async function createReportAndRunMatching(
     type: input.type,
     ownerId: session.uid,
     ownerName: formatPublicOwnerName(session.displayName || session.email),
-    title: sanitizeText(input.title, 200),
+    title: sanitizeText(input.title, FIELD_LIMITS.title),
     category: input.category,
-    description: sanitizeText(input.description, 3000),
+    description: sanitizeText(input.description, FIELD_LIMITS.description),
     imageUrl: input.imageUrl,
     extractedAttributes: sanitizeExtractedAttributes(input.extractedAttributes),
     eventDate: input.eventDate,
-    locationArea: sanitizeText(input.locationArea, 200),
-    locationLandmark: sanitizeText(input.locationLandmark, 300),
+    locationArea: sanitizeText(input.locationArea, FIELD_LIMITS.locationArea),
+    locationLandmark: sanitizeText(
+      input.locationLandmark,
+      FIELD_LIMITS.locationLandmark
+    ),
     status: "active",
     sealedClues: null,
     verificationQuestions,
@@ -534,7 +404,7 @@ export async function createReportAndRunMatching(
 
   if (isFirebaseConfigured()) {
     const db = getFirebaseDb();
-    if (!db) throw new Error("Firestore is unavailable.");
+    if (!db) throw new Error("Firestore unavailable.");
 
     const nowTs = Timestamp.fromDate(new Date(now));
     await setDoc(doc(db, "reports", report.id), {
@@ -559,7 +429,7 @@ export async function createReportAndRunMatching(
       });
     }
   } else {
-    const saveRes = await fetch("/api/sandbox", {
+    const saveRes = await fetch(API_ENDPOINTS.sandbox, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify({

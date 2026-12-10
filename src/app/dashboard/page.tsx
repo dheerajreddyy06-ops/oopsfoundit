@@ -163,6 +163,21 @@ function DashboardContent() {
     }
   }
 
+  const TAB_ORDER: DashTab[] = ["matches", "reports", "notifications"];
+
+  function handleTabKeyDown(e: React.KeyboardEvent, current: DashTab) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    const idx = TAB_ORDER.indexOf(current);
+    const nextIdx =
+      e.key === "ArrowRight"
+        ? (idx + 1) % TAB_ORDER.length
+        : (idx - 1 + TAB_ORDER.length) % TAB_ORDER.length;
+    const nextTab = TAB_ORDER[nextIdx];
+    selectTab(nextTab);
+    document.getElementById(`dashboard-tab-${nextTab}`)?.focus();
+  }
+
   if (authLoading) {
     return (
       <div
@@ -281,9 +296,11 @@ function DashboardContent() {
                   id={`dashboard-tab-${item.id}`}
                   type="button"
                   role="tab"
+                  tabIndex={active ? 0 : -1}
                   aria-selected={active}
                   aria-controls="dashboard-panel"
                   onClick={() => selectTab(item.id)}
+                  onKeyDown={(e) => handleTabKeyDown(e, item.id)}
                   className={`inline-flex items-center gap-2 min-h-[44px] rounded-[6px] px-4 text-xs font-medium transition-colors cursor-pointer ${
                     active
                       ? "bg-[var(--ofi-primary)] text-white"
@@ -295,7 +312,7 @@ function DashboardContent() {
                   <span
                     className={`rounded-full px-2 py-0.5 text-[11px] font-mono tabular-nums ${
                       active
-                        ? "bg-white/20 text-white"
+                        ? "bg-[var(--ofi-primary-hover)] text-white"
                         : "bg-[var(--ofi-oat-low)] text-[var(--ofi-ink)]"
                     }`}
                   >
@@ -345,17 +362,18 @@ function DashboardContent() {
                   </Link>
                 </div>
               ) : (
-                <div className="space-y-4">
+                <ul className="space-y-4 list-none m-0 p-0">
                   {matches.map((match) => (
-                    <MatchListCard
-                      key={match.id}
-                      match={match}
-                      lostReport={reportById.get(match.lostReportId)}
-                      foundReport={reportById.get(match.foundReportId)}
-                      isFinder={match.foundOwnerId === user.uid}
-                    />
+                    <li key={match.id}>
+                      <MatchListCard
+                        match={match}
+                        lostReport={reportById.get(match.lostReportId)}
+                        foundReport={reportById.get(match.foundReportId)}
+                        isFinder={match.foundOwnerId === user.uid}
+                      />
+                    </li>
                   ))}
-                </div>
+                </ul>
               )
             ) : tab === "reports" ? (
               myReports.length === 0 ? (
@@ -373,42 +391,43 @@ function DashboardContent() {
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <ul className="grid grid-cols-1 md:grid-cols-2 gap-4 list-none m-0 p-0">
                   {myReports.map((r) => (
-                    <CaseCard
-                      key={r.id}
-                      report={r}
-                      actionSlot={
-                        r.status !== "recovered" ? (
-                          <button
-                            type="button"
-                            disabled={scanningReportId === r.id}
-                            onClick={() => void handleRescanReport(r)}
-                            className="w-full ofi-btn-secondary bg-[var(--ofi-oat-low)] text-xs px-3"
-                          >
-                            {scanningReportId === r.id ? (
-                              <>
-                                <Loader2
-                                  className="h-3.5 w-3.5 animate-spin text-[var(--ofi-primary-ink)]"
-                                  aria-hidden="true"
-                                />
-                                <span>Checking for matches...</span>
-                              </>
-                            ) : (
-                              <>
-                                <Sparkles
-                                  className="h-3.5 w-3.5 text-[var(--ofi-primary-ink)]"
-                                  aria-hidden="true"
-                                />
-                                <span>Check for matches</span>
-                              </>
-                            )}
-                          </button>
-                        ) : undefined
-                      }
-                    />
+                    <li key={r.id} className="min-w-0">
+                      <CaseCard
+                        report={r}
+                        actionSlot={
+                          r.status !== "recovered" ? (
+                            <button
+                              type="button"
+                              disabled={scanningReportId === r.id}
+                              onClick={() => void handleRescanReport(r)}
+                              className="w-full ofi-btn-secondary bg-[var(--ofi-oat-low)] text-xs px-3"
+                            >
+                              {scanningReportId === r.id ? (
+                                <>
+                                  <Loader2
+                                    className="h-3.5 w-3.5 animate-spin text-[var(--ofi-primary-ink)]"
+                                    aria-hidden="true"
+                                  />
+                                  <span>Checking for matches...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Sparkles
+                                    className="h-3.5 w-3.5 text-[var(--ofi-primary-ink)]"
+                                    aria-hidden="true"
+                                  />
+                                  <span>Check for matches</span>
+                                </>
+                              )}
+                            </button>
+                          ) : undefined
+                        }
+                      />
+                    </li>
                   ))}
-                </div>
+                </ul>
               )
             ) : (
               <NotificationsPanel

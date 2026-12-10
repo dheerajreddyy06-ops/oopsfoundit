@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { put } from "@vercel/blob";
+import { API_ENDPOINTS, MEDIA_POLICY } from "@/config/limits";
 import {
   validateImageMagicBytes,
   validateImageUpload,
@@ -51,7 +52,9 @@ export async function uploadItemImage(
 
   const blobToken = process.env.BLOB_READ_WRITE_TOKEN?.trim();
   const safeName =
-    file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 60) || "item.jpg";
+    file.name
+      .replace(/[^a-zA-Z0-9._-]/g, "_")
+      .slice(0, MEDIA_POLICY.uploadFilenameLength) || "item.jpg";
   const pathname = `casefiles/${Date.now()}-${safeName}`;
 
   if (blobToken) {
@@ -69,13 +72,13 @@ export async function uploadItemImage(
   }
 
   const ext = getExtensionForMime(file.type);
-  const localFilename = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+  const localFilename = `${Date.now()}-${crypto.randomUUID().slice(0, MEDIA_POLICY.localUploadIdLength)}.${ext}`;
   const uploadDir = getLocalUploadsDir();
   await fs.mkdir(uploadDir, { recursive: true });
   await fs.writeFile(path.join(uploadDir, localFilename), bytes);
 
   return {
-    url: `/api/local-media/${localFilename}`,
+    url: `${API_ENDPOINTS.localMediaPrefix}${localFilename}`,
     pathname: localFilename,
     size: file.size,
     storageMode: "local-disk",

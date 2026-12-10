@@ -64,7 +64,7 @@ export async function guardApiRoute<TBody = undefined>(
       ok: false,
       response: NextResponse.json(
         { error: originCheck.error },
-        { status: originCheck.status }
+        { status: originCheck.status, headers: { "Cache-Control": "no-store" } }
       ),
     };
   }
@@ -79,7 +79,10 @@ export async function guardApiRoute<TBody = undefined>(
     });
     return {
       ok: false,
-      response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
+      response: NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      ),
     };
   }
 
@@ -99,14 +102,20 @@ export async function guardApiRoute<TBody = undefined>(
     const message = options.rateLimitMessage
       ? options.rateLimitMessage(rl.retryAfterSeconds)
       : `Too many requests. Wait ${rl.retryAfterSeconds}s and retry.`;
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { error: message },
-        { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
-      ),
-    };
-  }
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: message },
+          {
+            status: 429,
+            headers: {
+              "Retry-After": String(rl.retryAfterSeconds),
+              "Cache-Control": "no-store",
+            },
+          }
+        ),
+      };
+    }
 
   let body = undefined as TBody;
   if (typeof options.maxJsonBytes === "number") {
@@ -123,7 +132,7 @@ export async function guardApiRoute<TBody = undefined>(
         ok: false,
         response: NextResponse.json(
           { error: bodyResult.error },
-          { status: bodyResult.status }
+          { status: bodyResult.status, headers: { "Cache-Control": "no-store" } }
         ),
       };
     }

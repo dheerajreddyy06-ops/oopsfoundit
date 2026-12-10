@@ -10,8 +10,8 @@ An AI-powered Lost & Found platform that connects people who have lost belonging
 
 - **Frontend & Server API:** Next.js 15 App Router, React 19, TypeScript, Tailwind CSS v4 (full-width accessible editorial canvas with Light & Dark themes)
 - **Theme & Role Switching:** Persistent WCAG 2.1 AA Light/Dark theme system (`src/utils/theme.ts`, `ThemeProvider`, CSS custom properties in `src/app/globals.css`) and serialized Owner (`seeker`) / Finder (`finder`) demo switching (`src/services/demo-session.ts`, `AuthProvider` switch mutex)
-- **Modular Feature Architecture:** Shared report form components (`src/components/ReportDetailsFields.tsx`), extracted dashboard panels (`src/components/dashboard/*`), decomposed recovery flow components (`src/components/matches/*`), unified API route guard (`src/services/api-guard.ts`), and decoupled sandbox handlers (`src/services/sandbox-handlers.ts`)
-- **Accessibility:** Semantic HTML5 landmarks (`header`, `nav`, `main`, `section`, `article`, `aside`, `fieldset`, `footer`), focus-trapped modals with focus restoration, keyboard `Escape` support, dual Light/Dark contrast compliance (`0` violations across `20` `axe-core` WCAG 2.1 AA scans), and `prefers-reduced-motion` support
+- **Modular Feature Architecture:** Shared report form & visual attribute chip components (`src/components/ReportDetailsFields.tsx`, `src/components/VisualAttributesEditor.tsx`), extracted dashboard panels (`src/components/dashboard/*`), decomposed recovery flow components (`src/components/matches/*`), split data-client read/write modules (`src/services/data-client/queries.ts`, `src/services/data-client/reports.ts`), extracted Gemini prompt templates (`src/services/gemini-prompts.ts`), unified API route guard (`src/services/api-guard.ts`), and decoupled sandbox handlers (`src/services/sandbox-handlers.ts`)
+- **Accessibility:** Semantic HTML5 landmarks (`header`, `nav`, `main`, `search`, `section`, `article`, `aside`, `fieldset`, `ol`/`ul`, `footer`), Arrow Left/Right keyboard tab navigation, focus-trapped modals with focus restoration, keyboard `Escape` support, dual Light/Dark contrast compliance (`0` violations across `20` `axe-core` WCAG 2.1 AA scans), and `prefers-reduced-motion` support
 - **AI Intelligence:** Google Gemini API (`@google/genai`, `gemini-3.5-flash-lite`) via server-only Route Handlers with bounded parallel batching, timeout protection, structured logging, and a deterministic NLP fallback engine (`src/utils/scoring.ts`)
 - **Security & Auth:** Firebase Authentication (`RS256` JWT validation + `iat`/`auth_time`/`aud`/`iss` checks) + Cloud Firestore + `firestore.rules`; Local Sandbox Mode with `scrypt` + `timingSafeEqual` password hashing, AES-256-GCM server clue encryption (`VERIFICATION_SECRET` enforced in production), Same-Origin / `Sec-Fetch-Site` CSRF validation, strict SSRF host allowlist + remote fetch caps, magic-byte file verification, canonical local-media path containment, and redacted 5xx errors
 - **Image Storage:** Vercel Blob (`@vercel/blob`) with authenticated `/api/local-media/[filename]` local fallback
@@ -36,7 +36,7 @@ npm install
 npm run typecheck
 npm run lint
 
-# 3. Run unit, business-logic & security tests (41/41 tests, 97.27% exercised line coverage)
+# 3. Run unit, business-logic, route & efficiency tests (52/52 tests, 94.13% all-file line coverage)
 npm test
 npm run test:coverage
 
@@ -75,12 +75,12 @@ oopsfoundit/
 │   ├── components/
 │   │   ├── dashboard/              # Extracted dashboard KPIs, match cards & alerts panels
 │   │   └── matches/                # Recovery stepper, Claimant Q&A, Finder gate & Pickup pass
-│   ├── config/                     # Centralized bounds, Firebase client, demo identities & scoring weights
+│   ├── config/                     # Zero-hardcoded bounds, API endpoints, media policy, Firebase client & weights
 │   ├── hooks/                      # Draft persistence & client state hooks
-│   ├── services/                   # API guard, auth/JWT verifier, Gemini, Firestore, Blob & Sandbox
+│   ├── services/                   # API guard, RSA-SHA256 JWT verifier, Gemini + prompts, Firestore REST, Blob & Sandbox
 │   ├── types/                      # Shared domain TypeScript interfaces
-│   └── utils/                      # Scoring, AES-256-GCM crypto, scrypt, CSRF/SSRF guards & theme utils
-├── tests/                          # Automated unit, business-logic, security & sandbox test suites (41 tests)
+│   └── utils/                      # Scoring, AES-256-GCM crypto, scrypt, prototype-safe JSON, CSRF/SSRF & theme utils
+├── tests/                          # Automated unit, business-logic efficiency, HTTP route & security suites (52 tests)
 ├── Dockerfile                      # Multi-stage production container image
 ├── firestore.rules                 # Zero-trust Firestore security rules for reports, secrets & matches
 └── next.config.ts                  # CSP, HSTS, X-Frame-Options & image/storage configuration

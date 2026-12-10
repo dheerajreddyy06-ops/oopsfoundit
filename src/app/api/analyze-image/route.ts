@@ -4,10 +4,10 @@
  * allowlist checks and safe fallback handling.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { API_PAYLOAD_LIMITS, RATE_LIMITS } from "@/config/limits";
+import { API_ENDPOINTS, API_PAYLOAD_LIMITS, RATE_LIMITS } from "@/config/limits";
 import { guardApiRoute } from "@/services/api-guard";
 import { analyzeItemImage } from "@/services/gemini";
-import { createSafeErrorBody } from "@/utils/api-security";
+import { createSafeErrorBody, noStoreInit } from "@/utils/api-security";
 import { logApiEvent } from "@/utils/logger";
 import { isAllowedImageSourceUrl } from "@/utils/validation";
 
@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
     base64Data?: string;
     mimeType?: string;
   }>(req, {
-    route: "/api/analyze-image",
+    route: API_ENDPOINTS.analyzeImage,
     ratePrefix: "analyze-image",
     rateLimit: RATE_LIMITS.analyzeImage,
     rateLimitMessage: (s) => `Too many image scans. Wait ${s}s and retry.`,
@@ -36,36 +36,36 @@ export async function POST(req: NextRequest) {
     if (!imageInput) {
       return NextResponse.json(
         { error: "Provide imageUrl or base64Data + mimeType." },
-        { status: 400 }
+        noStoreInit(400)
       );
     }
 
     if (!isAllowedImageSourceUrl(imageInput)) {
       return NextResponse.json(
         { error: "Unsupported or untrusted image source URL." },
-        { status: 400 }
+        noStoreInit(400)
       );
     }
 
     const result = await analyzeItemImage(imageInput, body.mimeType);
     logApiEvent({
-      route: "/api/analyze-image",
+      route: API_ENDPOINTS.analyzeImage,
       requestId,
       uid: caller!.uid,
       status: 200,
       latencyMs: Date.now() - startedAt,
       mode: result.attributes.extractionMode,
     });
-    return NextResponse.json(result);
+    return NextResponse.json(result, noStoreInit(200));
   } catch {
     const safe = createSafeErrorBody({
-      route: "/api/analyze-image",
+      route: API_ENDPOINTS.analyzeImage,
       requestId,
       uid: caller!.uid,
       startedAt,
       errorCode: "analyze_failed",
       publicMessage: "Image analysis failed. Please try again.",
     });
-    return NextResponse.json(safe.body, { status: safe.status });
+    return NextResponse.json(safe.body, noStoreInit(safe.status));
   }
 }

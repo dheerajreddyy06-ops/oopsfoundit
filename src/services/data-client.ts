@@ -4,7 +4,8 @@
  * Unified client data barrel for Oops! Found It.
  * Modules are split by domain so each layer stays small and easy to follow:
  *   - shared.ts:       Auth headers, uploads, image analysis, notifications
- *   - reports.ts:      Report creation, paginated catalog, dashboard & AI matching
+ *   - queries.ts:      Paginated public catalog & dashboard data loaders
+ *   - reports.ts:      Report creation, claim initiation & AI match persistence
  *   - verification.ts: Match bundles, ownership checks, decisions & recovery
  */
 
@@ -18,12 +19,15 @@ export {
 } from "./data-client/shared";
 
 export {
-  type CreateReportInput,
-  claimFoundReportDirectly,
-  createReportAndRunMatching,
   getUserDashboardData,
   listPublicReports,
   listPublicReportsPage,
+} from "./data-client/queries";
+
+export {
+  type CreateReportInput,
+  claimFoundReportDirectly,
+  createReportAndRunMatching,
   runMatchScanForReport,
 } from "./data-client/reports";
 

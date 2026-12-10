@@ -4,7 +4,11 @@
  */
 import crypto from "node:crypto";
 import type { NextRequest } from "next/server";
-import { EXTERNAL_ENDPOINTS, SECURITY_LIMITS } from "@/config/limits";
+import {
+  EXTERNAL_ENDPOINTS,
+  FIELD_LIMITS,
+  SECURITY_LIMITS,
+} from "@/config/limits";
 import { isValidSandboxUid } from "@/utils/api-security";
 
 export interface VerifiedCaller {
@@ -38,7 +42,7 @@ async function getGooglePublicCerts(): Promise<Record<string, string>> {
   const cacheControl = res.headers.get("cache-control") || "";
   const maxAgeMatch = cacheControl.match(/max-age=(\d+)/);
   const maxAgeMs = maxAgeMatch
-    ? Number(maxAgeMatch[1]) * 1000
+    ? Number(maxAgeMatch[1]) * SECURITY_LIMITS.msPerSecond
     : SECURITY_LIMITS.defaultCertCacheMs;
 
   certCache = {
@@ -83,12 +87,12 @@ async function verifyFirebaseIdToken(
       !payload.sub ||
       typeof payload.sub !== "string" ||
       payload.sub.trim() !== payload.sub ||
-      payload.sub.length > 128
+      payload.sub.length > FIELD_LIMITS.maxUidLength
     ) {
       return null;
     }
 
-    const nowSec = Math.floor(Date.now() / 1000);
+    const nowSec = Math.floor(Date.now() / SECURITY_LIMITS.msPerSecond);
     if (!payload.exp || payload.exp <= nowSec) return null;
     if (
       typeof payload.iat === "number" &&
@@ -141,7 +145,7 @@ export async function verifyRequestCaller(
   const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim();
   const authHeader = req.headers.get("authorization") || "";
   const bearerToken = authHeader.startsWith("Bearer ")
-    ? authHeader.slice(7).trim()
+    ? authHeader.slice(FIELD_LIMITS.bearerPrefixLength).trim()
     : "";
 
   if (projectId) {

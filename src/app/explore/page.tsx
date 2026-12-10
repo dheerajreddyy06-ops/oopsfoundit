@@ -247,7 +247,7 @@ function ExploreContent() {
       </header>
 
       {/* Filter Bar */}
-      <section aria-label="Filter reports" className="ofi-card p-4 space-y-3">
+      <search aria-label="Filter community reports" className="block ofi-card p-4 space-y-3">
         <div className="flex flex-col md:flex-row gap-3">
           <div className="relative flex-1">
             <label htmlFor="explore-search" className="sr-only">
@@ -260,18 +260,18 @@ function ExploreContent() {
             <input
               id="explore-search"
               name="explore-search"
-              type="text"
+              type="search"
               value={queryText}
               onChange={(e) => setQueryText(e.target.value)}
               placeholder="Search items, colors, brands, or places..."
-              className="ofi-input bg-[var(--ofi-oat-low)] pl-10 pr-9"
+              className="ofi-input bg-[var(--ofi-oat-low)] pl-10 pr-10"
             />
             {queryText && (
               <button
                 type="button"
                 aria-label="Clear search"
                 onClick={() => setQueryText("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ofi-stone)] hover:text-[var(--ofi-ink)] cursor-pointer"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center min-w-[36px] min-h-[36px] rounded-[4px] text-[var(--ofi-stone)] hover:text-[var(--ofi-ink)] cursor-pointer"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -355,7 +355,7 @@ function ExploreContent() {
             </p>
           )}
         </div>
-      </section>
+      </search>
 
       {error && (
         <div role="alert" className="ofi-alert-error">

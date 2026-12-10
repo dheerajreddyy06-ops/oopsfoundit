@@ -5,13 +5,14 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import {
+  API_ENDPOINTS,
   API_PAYLOAD_LIMITS,
   FIELD_LIMITS,
   RATE_LIMITS,
 } from "@/config/limits";
 import { guardApiRoute } from "@/services/api-guard";
 import { generateVerificationQuestions } from "@/services/gemini";
-import { createSafeErrorBody } from "@/utils/api-security";
+import { createSafeErrorBody, noStoreInit } from "@/utils/api-security";
 import { sealClues } from "@/utils/crypto";
 import { logApiEvent } from "@/utils/logger";
 import { sanitizeClues, sanitizeText } from "@/utils/validation";
@@ -22,7 +23,7 @@ export async function POST(req: NextRequest) {
     itemTitle?: string;
     category?: string;
   }>(req, {
-    route: "/api/seal-clues",
+    route: API_ENDPOINTS.sealClues,
     ratePrefix: "seal-clues",
     rateLimit: RATE_LIMITS.sealClues,
     rateLimitMessage: (s) => `Too many requests. Please retry in ${s}s.`,
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
     if (clues.length === 0) {
       return NextResponse.json(
         { error: "At least one private verification clue is required." },
-        { status: 400 }
+        noStoreInit(400)
       );
     }
 
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
     );
 
     logApiEvent({
-      route: "/api/seal-clues",
+      route: API_ENDPOINTS.sealClues,
       requestId,
       uid: caller!.uid,
       status: 200,
@@ -61,17 +62,20 @@ export async function POST(req: NextRequest) {
       meta: { clueCount: clues.length },
     });
 
-    return NextResponse.json({
-      sealedClues,
-      verificationQuestions: questions,
-      questionMode: mode,
-    });
+    return NextResponse.json(
+      {
+        sealedClues,
+        verificationQuestions: questions,
+        questionMode: mode,
+      },
+      noStoreInit(200)
+    );
   } catch (err) {
     const isMissingSecret =
       err instanceof Error &&
       err.message.startsWith("VERIFICATION_SECRET must be at least");
     const safe = createSafeErrorBody({
-      route: "/api/seal-clues",
+      route: API_ENDPOINTS.sealClues,
       requestId,
       uid: caller!.uid,
       startedAt,
@@ -81,6 +85,6 @@ export async function POST(req: NextRequest) {
         : "Failed to seal verification clues. Please try again.",
       status: isMissingSecret ? 503 : 500,
     });
-    return NextResponse.json(safe.body, { status: safe.status });
+    return NextResponse.json(safe.body, noStoreInit(safe.status));
   }
 }

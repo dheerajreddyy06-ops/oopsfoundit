@@ -1,0 +1,987 @@
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { srcUrl } from "./helpers/ts-loader.mjs";
+
+const { NextRequest } = await import("next/server");
+
+// Ensure serverless temp directory storage BEFORE importing local-store/storage modules.
+process.env.VERCEL = "1";
+
+const { API_ENDPOINTS, SECURITY_LIMITS } = await import(
+  srcUrl("src/config/limits.ts")
+);
+const { checkRateLimit, getClientIp, readBoundedJson } = await import(
+  srcUrl("src/utils/rate-limit.ts")
+);
+const { guardApiRoute } = await import(srcUrl("src/services/api-guard.ts"));
+const { isServerFirebaseConfigured, verifyRequestCaller } = await import(
+  srcUrl("src/services/auth-verify.ts")
+);
+const {
+  decodeFirestoreDoc,
+  decodeFirestoreValue,
+  fetchAuthoritativeCandidates,
+  fetchAuthoritativeMatch,
+  fetchAuthoritativeReport,
+  fetchCallerExistingMatchPairs,
+  fetchSealedCluesForReport,
+} = await import(srcUrl("src/services/firestore-server.ts"));
+const { readLocalDb, updateLocalDb } = await import(
+  srcUrl("src/services/local-store.ts")
+);
+const { getLocalUploadsDir, uploadItemImage } = await import(
+  srcUrl("src/services/storage.ts")
+);
+const {
+  analyzeItemImage,
+  evaluateMatchWithGemini,
+  evaluateVerificationAnswers,
+  parseGeminiJson,
+} = await import(srcUrl("src/services/gemini.ts"));
+
+const demoAuthRoute = await import(srcUrl("src/app/api/demo-auth/route.ts"));
+const sealCluesRoute = await import(srcUrl("src/app/api/seal-clues/route.ts"));
+const analyzeImageRoute = await import(srcUrl("src/app/api/analyze-image/route.ts"));
+const verifyQuestionsRoute = await import(
+  srcUrl("src/app/api/verify/questions/route.ts")
+);
+const localMediaRoute = await import(
+  srcUrl("src/app/api/local-media/[filename]/route.ts")
+);
+const sandboxRoute = await import(srcUrl("src/app/api/sandbox/route.ts"));
+
+const VALID_TEST_SECRET =
+  "a-very-secure-32-plus-byte-verification-secret-for-tests";
+
+function makeNextRequest(urlPath, { method = "POST", headers = {}, body } = {}) {
+  const init = {
+    method,
+    headers: {
+      host: "localhost:3000",
+      origin: "http://localhost:3000",
+      "sec-fetch-site": "same-origin",
+      ...headers,
+    },
+  };
+  if (body !== undefined) {
+    init.body = typeof body === "string" ? body : JSON.stringify(body);
+    if (!init.headers["content-type"]) {
+      init.headers["content-type"] = "application/json";
+    }
+  }
+  return new NextRequest(`http://localhost:3000${urlPath}`, init);
+}
+
+function createSignedRs256Jwt({ header, payload, privateKey }) {
+  const encHeader = Buffer.from(JSON.stringify(header)).toString("base64url");
+  const encPayload = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const signingInput = `${encHeader}.${encPayload}`;
+  const signature = crypto
+    .sign("RSA-SHA256", Buffer.from(signingInput), privateKey)
+    .toString("base64url");
+  return `${signingInput}.${signature}`;
+}
+
+test("rate-limit utilities: trusted IP priority, prototype pollution stripping, and byte caps", async () => {
+  const ipReq = makeNextRequest(API_ENDPOINTS.demoAuth, {
+    headers: {
+      "x-vercel-forwarded-for": "203.0.113.10, 10.0.0.1",
+      "x-forwarded-for": "198.51.100.99",
+    },
+  });
+  assert.equal(getClientIp(ipReq), "203.0.113.10");
+
+  const dirtyReq = makeNextRequest(API_ENDPOINTS.demoAuth, {
+    body: '{"safe":"ok","__proto__":{"polluted":true},"constructor":{"bad":1},"prototype":{"x":2}}',
+  });
+  const parsed = await readBoundedJson(dirtyReq, 4096);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.data.safe, "ok");
+  assert.equal(Object.prototype.hasOwnProperty.call(parsed.data, "__proto__"), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(parsed.data, "constructor"), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(parsed.data, "prototype"), false);
+  assert.equal({}.polluted, undefined);
+
+  const oversizedReq = makeNextRequest(API_ENDPOINTS.demoAuth, {
+    body: JSON.stringify({ data: "x".repeat(3000) }),
+  });
+  const bigRes = await readBoundedJson(oversizedReq, 1024);
+  assert.equal(bigRes.ok, false);
+  assert.equal(bigRes.status, 413);
+
+  const emptyReq = makeNextRequest(API_ENDPOINTS.demoAuth, { body: "   " });
+  const emptyRes = await readBoundedJson(emptyReq, 1024);
+  assert.equal(emptyRes.ok, false);
+  assert.equal(emptyRes.status, 400);
+
+  const key = `unit-rl-${Date.now()}`;
+  assert.equal(checkRateLimit(key, 2, 10_000).allowed, true);
+  assert.equal(checkRateLimit(key, 2, 10_000).allowed, true);
+  const blocked = checkRateLimit(key, 2, 10_000);
+  assert.equal(blocked.allowed, false);
+  assert.ok(blocked.retryAfterSeconds >= 1);
+});
+
+test("guardApiRoute enforces CSRF origin, authentication, rate limits, and Cache-Control no-store", async () => {
+  const prevProject = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  delete process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+
+  try {
+    const crossOriginReq = makeNextRequest(API_ENDPOINTS.sealClues, {
+      headers: {
+        origin: "https://evil.example",
+        "x-vercel-forwarded-for": "198.51.100.20",
+      },
+      body: {},
+    });
+    const csrfRes = await guardApiRoute(crossOriginReq, {
+      route: API_ENDPOINTS.sealClues,
+      ratePrefix: "test-guard-csrf",
+      rateLimit: { max: 5, windowMs: 60_000 },
+    });
+    assert.equal(csrfRes.ok, false);
+    assert.equal(csrfRes.response.status, 403);
+    assert.match(csrfRes.response.headers.get("cache-control") || "", /no-store/);
+
+    const unauthReq = makeNextRequest(API_ENDPOINTS.sealClues, {
+      headers: { "x-vercel-forwarded-for": "198.51.100.21" },
+      body: { ok: true },
+    });
+    const unauthRes = await guardApiRoute(unauthReq, {
+      route: API_ENDPOINTS.sealClues,
+      ratePrefix: "test-guard-unauth",
+      rateLimit: { max: 5, windowMs: 60_000 },
+      requireAuth: true,
+    });
+    assert.equal(unauthRes.ok, false);
+    assert.equal(unauthRes.response.status, 401);
+    assert.match(unauthRes.response.headers.get("cache-control") || "", /no-store/);
+
+    const malformedReq = makeNextRequest(API_ENDPOINTS.demoAuth, {
+      headers: { "x-vercel-forwarded-for": "198.51.100.215" },
+      body: "{bad-json",
+    });
+    const malformedGuard = await guardApiRoute(malformedReq, {
+      route: API_ENDPOINTS.demoAuth,
+      ratePrefix: "test-guard-json",
+      rateLimit: { max: 5, windowMs: 60_000 },
+      requireAuth: false,
+      maxJsonBytes: 1024,
+    });
+    assert.equal(malformedGuard.ok, false);
+    assert.equal(malformedGuard.response.status, 400);
+    assert.match(malformedGuard.response.headers.get("cache-control") || "", /no-store/);
+
+    const rlIp = `198.51.100.22-${Date.now()}`;
+    const first = await guardApiRoute(
+      makeNextRequest(API_ENDPOINTS.demoAuth, {
+        headers: { "x-vercel-forwarded-for": rlIp },
+        body: { persona: "finder" },
+      }),
+      {
+        route: API_ENDPOINTS.demoAuth,
+        ratePrefix: "test-guard-rl",
+        rateLimit: { max: 1, windowMs: 60_000 },
+        requireAuth: false,
+      }
+    );
+    assert.equal(first.ok, true);
+
+    const second = await guardApiRoute(
+      makeNextRequest(API_ENDPOINTS.demoAuth, {
+        headers: { "x-vercel-forwarded-for": rlIp },
+        body: { persona: "finder" },
+      }),
+      {
+        route: API_ENDPOINTS.demoAuth,
+        ratePrefix: "test-guard-rl",
+        rateLimit: { max: 1, windowMs: 60_000 },
+        requireAuth: false,
+      }
+    );
+    assert.equal(second.ok, false);
+    assert.equal(second.response.status, 429);
+    assert.ok(second.response.headers.get("retry-after"));
+    assert.match(second.response.headers.get("cache-control") || "", /no-store/);
+  } finally {
+    if (prevProject !== undefined) {
+      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = prevProject;
+    }
+  }
+});
+
+test("verifyRequestCaller validates real RSA-SHA256 Firebase JWTs and enforces sandbox demo toggle", async () => {
+  const prevProject = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  const prevFirebaseProject = process.env.FIREBASE_PROJECT_ID;
+  const prevDemo = process.env.ENABLE_DEMO_ACCOUNTS;
+  const origFetch = globalThis.fetch;
+
+  const { privateKey, publicKey } = crypto.generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+  });
+  const publicPem = publicKey.export({ type: "spki", format: "pem" }).toString();
+  const kid = `test-kid-${Date.now()}`;
+  const projectId = "oopsfoundit-unit-test";
+
+  try {
+    // 1. Sandbox mode check with ENABLE_DEMO_ACCOUNTS=false
+    delete process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+    delete process.env.FIREBASE_PROJECT_ID;
+    assert.equal(isServerFirebaseConfigured(), false);
+    process.env.ENABLE_DEMO_ACCOUNTS = "false";
+
+    const demoCallerBlocked = await verifyRequestCaller(
+      makeNextRequest(API_ENDPOINTS.sealClues, {
+        headers: { "x-sandbox-uid": "demo-seeker-alex" },
+      })
+    );
+    assert.equal(demoCallerBlocked, null);
+
+    process.env.ENABLE_DEMO_ACCOUNTS = "true";
+    const sandboxUser = await verifyRequestCaller(
+      makeNextRequest(API_ENDPOINTS.sealClues, {
+        headers: { "x-sandbox-uid": "user-real-123" },
+      })
+    );
+    assert.equal(sandboxUser?.uid, "user-real-123");
+    assert.equal(sandboxUser?.mode, "sandbox");
+
+    // 2. Firebase RS256 verification using mocked certificate fetch
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = projectId;
+    assert.equal(isServerFirebaseConfigured(), true);
+
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("securetoken")) {
+        return new Response(JSON.stringify({ [kid]: publicPem }), {
+          status: 200,
+          headers: { "content-type": "application/json", "cache-control": "max-age=60" },
+        });
+      }
+      throw new Error(`Unexpected fetch URL in unit test: ${String(url)}`);
+    };
+
+    const nowSec = Math.floor(Date.now() / SECURITY_LIMITS.msPerSecond);
+    const validJwt = createSignedRs256Jwt({
+      header: { alg: "RS256", kid, typ: "JWT" },
+      payload: {
+        aud: projectId,
+        iss: `https://securetoken.google.com/${projectId}`,
+        sub: "firebase-uid-999",
+        email: "finder@example.edu",
+        iat: nowSec - 10,
+        auth_time: nowSec - 10,
+        exp: nowSec + 3600,
+      },
+      privateKey,
+    });
+
+    const verified = await verifyRequestCaller(
+      makeNextRequest(API_ENDPOINTS.match, {
+        headers: { authorization: `Bearer ${validJwt}` },
+      })
+    );
+    assert.equal(verified?.uid, "firebase-uid-999");
+    assert.equal(verified?.mode, "firebase");
+
+    const expiredJwt = createSignedRs256Jwt({
+      header: { alg: "RS256", kid, typ: "JWT" },
+      payload: {
+        aud: projectId,
+        iss: `https://securetoken.google.com/${projectId}`,
+        sub: "firebase-uid-999",
+        iat: nowSec - 7200,
+        auth_time: nowSec - 7200,
+        exp: nowSec - 60,
+      },
+      privateKey,
+    });
+    const rejectedExpired = await verifyRequestCaller(
+      makeNextRequest(API_ENDPOINTS.match, {
+        headers: { authorization: `Bearer ${expiredJwt}` },
+      })
+    );
+    assert.equal(rejectedExpired, null);
+  } finally {
+    globalThis.fetch = origFetch;
+    if (prevProject === undefined) delete process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+    else process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = prevProject;
+    if (prevFirebaseProject === undefined) delete process.env.FIREBASE_PROJECT_ID;
+    else process.env.FIREBASE_PROJECT_ID = prevFirebaseProject;
+    if (prevDemo === undefined) delete process.env.ENABLE_DEMO_ACCOUNTS;
+    else process.env.ENABLE_DEMO_ACCOUNTS = prevDemo;
+  }
+});
+
+test("firestore-server decoders and participant-enforced loaders work in sandbox & REST modes", async () => {
+  assert.equal(decodeFirestoreValue({ integerValue: "42" }), 42);
+  assert.equal(decodeFirestoreValue({ booleanValue: true }), true);
+  assert.equal(decodeFirestoreValue({ nullValue: null }), null);
+  const decodedDoc = decodeFirestoreDoc({
+    name: "projects/p/databases/(default)/documents/reports/rep-abc",
+    fields: {
+      title: { stringValue: "Silver Watch" },
+      attributes: {
+        mapValue: {
+          fields: {
+            colors: { arrayValue: { values: [{ stringValue: "Silver" }] } },
+          },
+        },
+      },
+    },
+  });
+  assert.equal(decodedDoc?.id, "rep-abc");
+  assert.equal(decodedDoc?.title, "Silver Watch");
+  assert.deepEqual(decodedDoc?.attributes.colors, ["Silver"]);
+
+  const dbFile = path.join(os.tmpdir(), ".local-demo-db.json");
+  try {
+    await updateLocalDb((db) => {
+      db.reports["lost-ut-1"] = {
+        id: "lost-ut-1",
+        caseNumber: "LST-9100",
+        type: "lost",
+        ownerId: "owner-ut",
+        ownerName: "Owner U.",
+        title: "Blue Scarf",
+        category: "Clothing",
+        description: "Wool scarf",
+        imageUrl: null,
+        extractedAttributes: {
+          colors: ["Blue"],
+          material: "Wool",
+          brandOrModel: "Unknown",
+          distinguishingMarks: [],
+          summary: "Blue scarf",
+          extractionMode: "manual",
+        },
+        eventDate: "2026-12-10T10:00:00.000Z",
+        locationArea: "Quad",
+        locationLandmark: "Bench",
+        status: "active",
+        createdAt: "2026-12-10T10:00:00.000Z",
+        updatedAt: "2026-12-10T10:00:00.000Z",
+      };
+      db.reports["found-ut-1"] = {
+        ...db.reports["lost-ut-1"],
+        id: "found-ut-1",
+        caseNumber: "FND-9101",
+        type: "found",
+        ownerId: "finder-ut",
+        ownerName: "Finder U.",
+      };
+      db.reportSecrets["found-ut-1"] = {
+        reportId: "found-ut-1",
+        ownerId: "finder-ut",
+        sealedClues: "sealed-cipher-blob",
+        updatedAt: "2026-12-10T10:00:00.000Z",
+      };
+      db.matches["match-ut-1"] = {
+        id: "match-ut-1",
+        casePairCode: "9101",
+        lostReportId: "lost-ut-1",
+        foundReportId: "found-ut-1",
+        lostOwnerId: "owner-ut",
+        foundOwnerId: "finder-ut",
+        overallScore: 0.85,
+        subScores: { visual: 0.9, description: 0.8, category: 1, location: 0.9, time: 1 },
+        matchingMode: "deterministic-fallback",
+        aiExplanation: "Test match",
+        status: "pending_verification",
+        createdAt: "2026-12-10T10:00:00.000Z",
+        updatedAt: "2026-12-10T10:00:00.000Z",
+      };
+    });
+
+    const ownerCaller = { uid: "owner-ut", email: null, isDemo: false, mode: "sandbox" };
+    const strangerCaller = { uid: "stranger-ut", email: null, isDemo: false, mode: "sandbox" };
+
+    assert.equal((await fetchAuthoritativeReport(ownerCaller, "lost-ut-1"))?.title, "Blue Scarf");
+    assert.equal(await fetchAuthoritativeMatch(strangerCaller, "match-ut-1"), null);
+    assert.equal((await fetchAuthoritativeMatch(ownerCaller, "match-ut-1"))?.id, "match-ut-1");
+    assert.equal(
+      (await fetchAuthoritativeCandidates(ownerCaller, "found", ["found-ut-1"])).length,
+      1
+    );
+    const pairs = await fetchCallerExistingMatchPairs(ownerCaller);
+    assert.equal(pairs.has("lost-ut-1::found-ut-1"), true);
+    assert.equal(
+      await fetchSealedCluesForReport(ownerCaller, "found-ut-1"),
+      "sealed-cipher-blob"
+    );
+    const snapshot = await readLocalDb();
+    assert.ok(snapshot.reports["lost-ut-1"]);
+
+    // Also test Firebase REST mode paths with mocked fetch
+    const origFetch = globalThis.fetch;
+    const prevProject = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = "oopsfoundit-rest-test";
+    const fsCaller = {
+      uid: "owner-ut",
+      email: "owner@example.edu",
+      rawToken: "fake-firebase-id-token",
+      isDemo: false,
+      mode: "firebase",
+    };
+
+    try {
+      globalThis.fetch = async (url, init) => {
+        const sUrl = String(url);
+        if (sUrl.includes(":runQuery")) {
+          const parsedBody = JSON.parse(String(init?.body || "{}"));
+          const collectionId = parsedBody?.structuredQuery?.from?.[0]?.collectionId;
+          if (collectionId === "reports") {
+            return new Response(
+              JSON.stringify([
+                {
+                  document: {
+                    name: "projects/p/databases/(default)/documents/reports/found-ut-1",
+                    fields: {
+                      type: { stringValue: "found" },
+                      status: { stringValue: "active" },
+                      ownerId: { stringValue: "finder-ut" },
+                    },
+                  },
+                },
+              ]),
+              { status: 200 }
+            );
+          }
+          return new Response(
+            JSON.stringify([
+              {
+                document: {
+                  name: "projects/p/databases/(default)/documents/matches/match-ut-1",
+                  fields: {
+                    lostReportId: { stringValue: "lost-ut-1" },
+                    foundReportId: { stringValue: "found-ut-1" },
+                    lostOwnerId: { stringValue: "owner-ut" },
+                    foundOwnerId: { stringValue: "finder-ut" },
+                  },
+                },
+              },
+            ]),
+            { status: 200 }
+          );
+        }
+        if (sUrl.includes("/documents/reports/found-ut-1")) {
+          return new Response(
+            JSON.stringify({
+              name: "projects/p/databases/(default)/documents/reports/found-ut-1",
+              fields: {
+                type: { stringValue: "found" },
+                status: { stringValue: "active" },
+                ownerId: { stringValue: "finder-ut" },
+                title: { stringValue: "Blue Scarf" },
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        if (sUrl.includes("/documents/matches/match-ut-1")) {
+          return new Response(
+            JSON.stringify({
+              name: "projects/p/databases/(default)/documents/matches/match-ut-1",
+              fields: {
+                lostOwnerId: { stringValue: "owner-ut" },
+                foundOwnerId: { stringValue: "finder-ut" },
+                foundReportId: { stringValue: "found-ut-1" },
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        if (sUrl.includes("/documents/report_secrets/found-ut-1")) {
+          return new Response(
+            JSON.stringify({
+              name: "projects/p/databases/(default)/documents/report_secrets/found-ut-1",
+              fields: { sealedClues: { stringValue: "rest-sealed-clues" } },
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response("{}", { status: 404 });
+      };
+
+      const fsReport = await fetchAuthoritativeReport(fsCaller, "found-ut-1");
+      assert.equal(fsReport?.title, "Blue Scarf");
+      const fsExplicit = await fetchAuthoritativeCandidates(fsCaller, "found", ["found-ut-1"]);
+      assert.equal(fsExplicit.length, 1);
+      const fsQueried = await fetchAuthoritativeCandidates(fsCaller, "found");
+      assert.equal(fsQueried.length, 1);
+      const fsPairs = await fetchCallerExistingMatchPairs(fsCaller);
+      assert.equal(fsPairs.has("lost-ut-1::found-ut-1"), true);
+      const fsMatch = await fetchAuthoritativeMatch(fsCaller, "match-ut-1");
+      assert.equal(fsMatch?.id, "match-ut-1");
+      const fsSecret = await fetchSealedCluesForReport(fsCaller, "found-ut-1");
+      assert.equal(fsSecret, "rest-sealed-clues");
+    } finally {
+      globalThis.fetch = origFetch;
+      if (prevProject === undefined) delete process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+      else process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = prevProject;
+    }
+  } finally {
+    await fs.rm(dbFile, { force: true }).catch(() => {});
+  }
+});
+
+test("gemini helpers parse fenced JSON safely and run deterministic fallbacks without GEMINI_API_KEY", async () => {
+  const prevGeminiKey = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+
+  try {
+    const parsed = parseGeminiJson("```json\n{\"ok\":true,\"score\":0.88}\n```");
+    assert.deepEqual(parsed, { ok: true, score: 0.88 });
+    assert.equal(parseGeminiJson("not json"), null);
+
+    const imgFallback = await analyzeItemImage("https://private-untrusted.example/img.png");
+    assert.equal(imgFallback.suggestedCategory, "Other");
+    assert.equal(imgFallback.attributes.extractionMode, "deterministic-fallback");
+
+    const fakeReport = {
+      id: "r1",
+      caseNumber: "LST-1001",
+      type: "lost",
+      ownerId: "u1",
+      ownerName: "Alex",
+      title: "Leather Wallet",
+      category: "Wallets & Bags",
+      description: "Brown bifold leather wallet",
+      imageUrl: null,
+      extractedAttributes: {
+        colors: ["Brown"],
+        material: "Leather",
+        brandOrModel: "Fossil",
+        distinguishingMarks: [],
+        summary: "Brown leather wallet",
+        extractionMode: "manual",
+      },
+      eventDate: "2026-12-10T10:00:00.000Z",
+      locationArea: "Student Union",
+      locationLandmark: "Cafe",
+      status: "active",
+      createdAt: "2026-12-10T10:00:00.000Z",
+      updatedAt: "2026-12-10T10:00:00.000Z",
+    };
+
+    const matchEval = await evaluateMatchWithGemini(fakeReport, fakeReport, {
+      visual: 0.9,
+      description: 0.9,
+      category: 1,
+      location: 1,
+      time: 1,
+    });
+    assert.equal(matchEval.matchingMode, "deterministic-fallback");
+    assert.ok(matchEval.confidenceScore >= 0.9);
+
+    const ansEval = await evaluateVerificationAnswers(
+      [{ promptHint: "Monogram", expectedDetail: "initials AR" }],
+      ["What initials are stamped inside?"],
+      ["AR"]
+    );
+    assert.equal(ansEval.mode, "deterministic-fallback");
+    assert.equal(ansEval.verdict, "likely_owner");
+
+    // Verify Gemini-AI response parsing & clamping using mocked fetch transport
+    process.env.GEMINI_API_KEY = "unit-test-mock-gemini-key";
+    const origFetch = globalThis.fetch;
+    try {
+      let callIndex = 0;
+      const payloads = [
+        {
+          suggestedCategory: "Wallets & Bags",
+          colors: ["Brown"],
+          material: "Leather",
+          brandOrModel: "Fossil",
+          distinguishingMarks: ["Brass clasp"],
+          summary: "Brown leather bifold wallet with brass clasp.",
+        },
+        {
+          visualScore: 0.92,
+          descriptionScore: 0.88,
+          explanation: "Strong visual match between Brown Fossil leather wallets.",
+        },
+        {
+          questions: ["What two letters are stamped on the interior flap?"],
+        },
+        {
+          score: 0.95,
+          verdict: "likely_owner",
+          summary: "Claimant matched monogram initials accurately.",
+        },
+      ];
+      globalThis.fetch = async (url) => {
+        if (String(url).includes("generativelanguage.googleapis.com")) {
+          const item = payloads[Math.min(callIndex++, payloads.length - 1)];
+          return new Response(
+            JSON.stringify({
+              candidates: [{ content: { parts: [{ text: JSON.stringify(item) }] } }],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } }
+          );
+        }
+        throw new Error(`Unexpected fetch URL: ${String(url)}`);
+      };
+
+      const tinyPngDataUrl = `data:image/png;base64,${Buffer.from([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+      ]).toString("base64")}`;
+      const aiImg = await analyzeItemImage(tinyPngDataUrl, "image/png");
+      assert.equal(aiImg.attributes.extractionMode, "gemini-ai");
+      assert.equal(aiImg.suggestedCategory, "Wallets & Bags");
+
+      const aiMatch = await evaluateMatchWithGemini(fakeReport, fakeReport, {
+        visual: 0.8,
+        description: 0.8,
+        category: 1,
+        location: 1,
+        time: 1,
+      });
+      assert.equal(aiMatch.matchingMode, "gemini-ai");
+
+      const { generateVerificationQuestions: genQ } = await import(
+        srcUrl("src/services/gemini.ts")
+      );
+      const aiQuestions = await genQ(
+        [{ promptHint: "Monogram", expectedDetail: "initials AR" }],
+        "Wallet",
+        "Wallets & Bags"
+      );
+      assert.equal(aiQuestions.mode, "gemini-ai");
+
+      const aiEval = await evaluateVerificationAnswers(
+        [{ promptHint: "Monogram", expectedDetail: "initials AR" }],
+        aiQuestions.questions,
+        ["AR"]
+      );
+      assert.equal(aiEval.mode, "gemini-ai");
+      assert.equal(aiEval.verdict, "likely_owner");
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  } finally {
+    if (prevGeminiKey !== undefined) {
+      process.env.GEMINI_API_KEY = prevGeminiKey;
+    }
+  }
+});
+
+test("HTTP route handlers: demo-auth, seal-clues, analyze-image, local-media, and sandbox", async () => {
+  const prevSecret = process.env.VERIFICATION_SECRET;
+  const prevDemo = process.env.ENABLE_DEMO_ACCOUNTS;
+  const prevGeminiKey = process.env.GEMINI_API_KEY;
+  const prevProject = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  delete process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  delete process.env.GEMINI_API_KEY;
+  let savedUploadPath = null;
+
+  try {
+    // 1. /api/demo-auth disabled vs enabled
+    process.env.ENABLE_DEMO_ACCOUNTS = "false";
+    const demoDisabled = await demoAuthRoute.POST(
+      makeNextRequest(API_ENDPOINTS.demoAuth, { body: { persona: "seeker" } })
+    );
+    assert.equal(demoDisabled.status, 403);
+    assert.match(demoDisabled.headers.get("cache-control") || "", /no-store/);
+
+    process.env.ENABLE_DEMO_ACCOUNTS = "true";
+    const demoOk = await demoAuthRoute.POST(
+      makeNextRequest(API_ENDPOINTS.demoAuth, {
+        headers: { "x-vercel-forwarded-for": "198.51.100.31" },
+        body: { persona: "finder" },
+      })
+    );
+    assert.equal(demoOk.status, 200);
+    assert.match(demoOk.headers.get("cache-control") || "", /no-store/);
+    const demoJson = await demoOk.json();
+    assert.equal(demoJson.persona, "finder");
+    assert.equal(demoJson.mode, "sandbox");
+
+    // 2. /api/seal-clues 503 missing secret in production -> 400 empty clues -> 200 valid seal
+    const prevNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    process.env.VERIFICATION_SECRET = "short";
+    try {
+      const seal503 = await sealCluesRoute.POST(
+        makeNextRequest(API_ENDPOINTS.sealClues, {
+          headers: {
+            "x-sandbox-uid": "demo-finder-maya",
+            "x-vercel-forwarded-for": "198.51.100.32",
+          },
+          body: { clues: [{ promptHint: "Tag", expectedDetail: "Red tag" }], itemTitle: "Bag" },
+        })
+      );
+      assert.equal(seal503.status, 503);
+    } finally {
+      process.env.NODE_ENV = prevNodeEnv;
+    }
+
+    process.env.VERIFICATION_SECRET = VALID_TEST_SECRET;
+    const seal400 = await sealCluesRoute.POST(
+      makeNextRequest(API_ENDPOINTS.sealClues, {
+        headers: {
+          "x-sandbox-uid": "demo-finder-maya",
+          "x-vercel-forwarded-for": "198.51.100.33",
+        },
+        body: { clues: [], itemTitle: "Bag" },
+      })
+    );
+    assert.equal(seal400.status, 400);
+
+    const seal200 = await sealCluesRoute.POST(
+      makeNextRequest(API_ENDPOINTS.sealClues, {
+        headers: {
+          "x-sandbox-uid": "demo-finder-maya",
+          "x-vercel-forwarded-for": "198.51.100.34",
+        },
+        body: {
+          clues: [{ promptHint: "Zipper ribbon", expectedDetail: "orange cord" }],
+          itemTitle: "Backpack",
+          category: "Wallets & Bags",
+        },
+      })
+    );
+    assert.equal(seal200.status, 200);
+    const sealData = await seal200.json();
+    assert.ok(typeof sealData.sealedClues === "string" && sealData.sealedClues.length > 10);
+    assert.equal(sealData.verificationQuestions.length, 1);
+
+    // 3. /api/analyze-image rejects missing input, private IP SSRF, and accepts valid data URL
+    const analyzeMissing = await analyzeImageRoute.POST(
+      makeNextRequest(API_ENDPOINTS.analyzeImage, {
+        headers: {
+          "x-sandbox-uid": "demo-finder-maya",
+          "x-vercel-forwarded-for": "198.51.100.349",
+        },
+        body: {},
+      })
+    );
+    assert.equal(analyzeMissing.status, 400);
+
+    const analyzeSsrf = await analyzeImageRoute.POST(
+      makeNextRequest(API_ENDPOINTS.analyzeImage, {
+        headers: {
+          "x-sandbox-uid": "demo-finder-maya",
+          "x-vercel-forwarded-for": "198.51.100.35",
+        },
+        body: { imageUrl: "http://127.0.0.1:8080/internal.png" },
+      })
+    );
+    assert.equal(analyzeSsrf.status, 400);
+
+    const tinyPngB64 = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    ]).toString("base64");
+    const analyze200 = await analyzeImageRoute.POST(
+      makeNextRequest(API_ENDPOINTS.analyzeImage, {
+        headers: {
+          "x-sandbox-uid": "demo-finder-maya",
+          "x-vercel-forwarded-for": "198.51.100.36",
+        },
+        body: { base64Data: tinyPngB64, mimeType: "image/png" },
+      })
+    );
+    assert.equal(analyze200.status, 200);
+
+    // 4. /api/local-media/[filename] rejects traversal, SVG, missing files, and serves real PNG
+    const traversalRes = await localMediaRoute.GET(
+      makeNextRequest("/api/local-media/..%2Fsecret.png", { method: "GET" }),
+      { params: Promise.resolve({ filename: "../secret.png" }) }
+    );
+    assert.equal(traversalRes.status, 400);
+
+    const svgRes = await localMediaRoute.GET(
+      makeNextRequest("/api/local-media/vector.svg", { method: "GET" }),
+      { params: Promise.resolve({ filename: "vector.svg" }) }
+    );
+    assert.equal(svgRes.status, 400);
+
+    const prevBlob = process.env.BLOB_READ_WRITE_TOKEN;
+    delete process.env.BLOB_READ_WRITE_TOKEN;
+    const pngFile = new File(
+      [Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d])],
+      "route-test.png",
+      { type: "image/png" }
+    );
+    const stored = await uploadItemImage(pngFile);
+    savedUploadPath = path.join(getLocalUploadsDir(), stored.pathname);
+    if (prevBlob !== undefined) process.env.BLOB_READ_WRITE_TOKEN = prevBlob;
+
+    const mediaOk = await localMediaRoute.GET(
+      makeNextRequest(stored.url, { method: "GET" }),
+      { params: Promise.resolve({ filename: stored.pathname }) }
+    );
+    assert.equal(mediaOk.status, 200);
+    assert.equal(mediaOk.headers.get("content-type"), "image/png");
+    assert.equal(mediaOk.headers.get("cross-origin-resource-policy"), "same-origin");
+
+    // 5. /api/verify/questions missing matchId -> 400, unknown -> 403, authorized -> 200
+    const q400 = await verifyQuestionsRoute.POST(
+      makeNextRequest(API_ENDPOINTS.verifyQuestions, {
+        headers: {
+          "x-sandbox-uid": "demo-seeker-alex",
+          "x-vercel-forwarded-for": "198.51.100.37",
+        },
+        body: {},
+      })
+    );
+    assert.equal(q400.status, 400);
+
+    const q403 = await verifyQuestionsRoute.POST(
+      makeNextRequest(API_ENDPOINTS.verifyQuestions, {
+        headers: {
+          "x-sandbox-uid": "demo-seeker-alex",
+          "x-vercel-forwarded-for": "198.51.100.38",
+        },
+        body: { matchId: "non-existent-match-id" },
+      })
+    );
+    assert.equal(q403.status, 403);
+
+    const dbFile = path.join(os.tmpdir(), ".local-demo-db.json");
+    try {
+      await updateLocalDb((db) => {
+        db.reports["found-vq-1"] = {
+          id: "found-vq-1",
+          caseNumber: "FND-8801",
+          type: "found",
+          ownerId: "demo-finder-maya",
+          ownerName: "Maya",
+          title: "Camera Lens",
+          category: "Electronics",
+          description: "Black 50mm lens",
+          imageUrl: null,
+          extractedAttributes: {
+            colors: ["Black"],
+            material: "Glass",
+            brandOrModel: "Sony",
+            distinguishingMarks: [],
+            summary: "Lens",
+            extractionMode: "manual",
+          },
+          eventDate: "2026-12-10T10:00:00.000Z",
+          locationArea: "Studio",
+          locationLandmark: "Table",
+          sealedClues: sealData.sealedClues,
+          status: "matched",
+          createdAt: "2026-12-10T10:00:00.000Z",
+          updatedAt: "2026-12-10T10:00:00.000Z",
+        };
+        db.matches["match-vq-1"] = {
+          id: "match-vq-1",
+          casePairCode: "8801",
+          lostReportId: "lost-vq-1",
+          foundReportId: "found-vq-1",
+          lostOwnerId: "demo-seeker-alex",
+          foundOwnerId: "demo-finder-maya",
+          overallScore: 0.9,
+          subScores: { visual: 0.9, description: 0.9, category: 1, location: 0.9, time: 1 },
+          matchingMode: "deterministic-fallback",
+          aiExplanation: "Strong lens match",
+          status: "pending_verification",
+          createdAt: "2026-12-10T10:00:00.000Z",
+          updatedAt: "2026-12-10T10:00:00.000Z",
+        };
+      });
+
+      const q200 = await verifyQuestionsRoute.POST(
+        makeNextRequest(API_ENDPOINTS.verifyQuestions, {
+          headers: {
+            "x-sandbox-uid": "demo-seeker-alex",
+            "x-vercel-forwarded-for": "198.51.100.381",
+          },
+          body: { matchId: "match-vq-1" },
+        })
+      );
+      assert.equal(q200.status, 200);
+      const qJson = await q200.json();
+      assert.equal(Array.isArray(qJson.questions), true);
+      assert.equal(qJson.questions.length, 1);
+
+      // Cached verificationQuestions path
+      await updateLocalDb((db) => {
+        db.reports["found-vq-1"].verificationQuestions = ["Cached clue question?"];
+      });
+      const qCached = await verifyQuestionsRoute.POST(
+        makeNextRequest(API_ENDPOINTS.verifyQuestions, {
+          headers: {
+            "x-sandbox-uid": "demo-seeker-alex",
+            "x-vercel-forwarded-for": "198.51.100.382",
+          },
+          body: { matchId: "match-vq-1" },
+        })
+      );
+      assert.equal(qCached.status, 200);
+      const qCachedJson = await qCached.json();
+      assert.equal(qCachedJson.mode, "cached");
+      assert.deepEqual(qCachedJson.questions, ["Cached clue question?"]);
+
+      // 6. /api/sandbox GET public + POST + PATCH + 404 when Firebase configured
+      const sbPost = await sandboxRoute.POST(
+        makeNextRequest(API_ENDPOINTS.sandbox, {
+          method: "POST",
+          headers: {
+            "x-sandbox-uid": "demo-finder-maya",
+            "x-vercel-forwarded-for": "198.51.100.391",
+          },
+          body: { action: "getReportForMatching", reportId: "found-vq-1" },
+        })
+      );
+      assert.equal(sbPost.status, 200);
+      assert.match(sbPost.headers.get("cache-control") || "", /no-store/);
+
+      const sbPatchAuth = await sandboxRoute.PATCH(
+        makeNextRequest(API_ENDPOINTS.sandbox, {
+          method: "PATCH",
+          headers: {
+            "x-sandbox-uid": "demo-seeker-alex",
+            "x-vercel-forwarded-for": "198.51.100.392",
+          },
+          body: { action: "markNotificationsRead", notificationIds: [] },
+        })
+      );
+      assert.equal(sbPatchAuth.status, 200);
+    } finally {
+      await fs.rm(dbFile, { force: true }).catch(() => {});
+    }
+
+    const sbGet = await sandboxRoute.GET(
+      makeNextRequest(API_ENDPOINTS.sandbox, {
+        method: "GET",
+        headers: { "x-vercel-forwarded-for": "198.51.100.39" },
+      })
+    );
+    assert.equal(sbGet.status, 200);
+    assert.match(sbGet.headers.get("cache-control") || "", /no-store/);
+
+    const sbPatchUnauth = await sandboxRoute.PATCH(
+      makeNextRequest(API_ENDPOINTS.sandbox, {
+        method: "PATCH",
+        headers: { "x-vercel-forwarded-for": "198.51.100.40" },
+        body: { action: "markRecovered", matchId: "m-1" },
+      })
+    );
+    assert.equal(sbPatchUnauth.status, 401);
+
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = "temp-firebase-active";
+    const sbDisabled = await sandboxRoute.GET(
+      makeNextRequest(API_ENDPOINTS.sandbox, { method: "GET" })
+    );
+    assert.equal(sbDisabled.status, 404);
+    assert.match(sbDisabled.headers.get("cache-control") || "", /no-store/);
+    delete process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  } finally {
+    if (savedUploadPath) {
+      await fs.rm(savedUploadPath, { force: true }).catch(() => {});
+    }
+    if (prevSecret === undefined) delete process.env.VERIFICATION_SECRET;
+    else process.env.VERIFICATION_SECRET = prevSecret;
+    if (prevDemo === undefined) delete process.env.ENABLE_DEMO_ACCOUNTS;
+    else process.env.ENABLE_DEMO_ACCOUNTS = prevDemo;
+    if (prevGeminiKey !== undefined) process.env.GEMINI_API_KEY = prevGeminiKey;
+    if (prevProject !== undefined) process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = prevProject;
+  }
+});

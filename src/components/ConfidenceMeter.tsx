@@ -35,7 +35,7 @@ export function ConfidenceMeter({
   ];
 
   return (
-    <div className="space-y-3">
+    <section aria-label="AI match confidence analysis" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span
           className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium tabular-nums ${
@@ -82,15 +82,15 @@ export function ConfidenceMeter({
       )}
 
       <details className="rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-bg)] px-3.5 py-2.5 text-xs">
-        <summary className="cursor-pointer font-medium text-[var(--ofi-stone)] hover:text-[var(--ofi-ink)] flex items-center justify-between list-none">
+        <summary className="cursor-pointer font-medium text-[var(--ofi-stone)] hover:text-[var(--ofi-ink)] flex items-center justify-between list-none min-h-[36px]">
           <span>See why AI scored this {pct}%</span>
           <ChevronDown className="h-4 w-4" aria-hidden="true" />
         </summary>
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-3 pb-1">
+        <ul className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-3 pb-1 list-none m-0 p-0">
           {factors.map((f) => {
             const factorPct = Math.round(f.score * 100);
             return (
-              <div
+              <li
                 key={f.label}
                 className="rounded-[6px] bg-[var(--ofi-surface)] border border-[var(--ofi-border)] p-2.5"
               >
@@ -103,6 +103,7 @@ export function ConfidenceMeter({
                 <div
                   role="progressbar"
                   aria-label={`${f.label} similarity score`}
+                  aria-valuetext={`${f.label}: ${factorPct}%`}
                   aria-valuenow={factorPct}
                   aria-valuemin={0}
                   aria-valuemax={100}
@@ -119,11 +120,11 @@ export function ConfidenceMeter({
                     style={{ width: `${factorPct}%` }}
                   />
                 </div>
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       </details>
-    </div>
+    </section>
   );
 }

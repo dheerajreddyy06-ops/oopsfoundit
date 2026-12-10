@@ -56,7 +56,7 @@ export function RecoveryStepper({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/dashboard"
           className="inline-flex items-center gap-1.5 min-h-[36px] text-xs font-medium text-[var(--ofi-stone)] hover:text-[var(--ofi-ink)]"
@@ -87,16 +87,18 @@ export function RecoveryStepper({
             </span>
           ) : null}
         </div>
-      </div>
+      </header>
 
-      <div className="ofi-card p-4">
-        <div className="grid grid-cols-4 gap-2">
+      <nav aria-label="Recovery workflow stages" className="ofi-card p-4">
+        <ol className="grid grid-cols-4 gap-2 list-none m-0 p-0">
           {STEP_ORDER.map((step, idx) => {
             const completed = idx <= currentStepIdx;
+            const isCurrent = idx === currentStepIdx;
             const isRejected = match.status === "rejected" && idx === 2;
             return (
-              <div
+              <li
                 key={step.key}
+                aria-current={isCurrent ? "step" : undefined}
                 className="flex flex-col items-center text-center gap-1.5"
               >
                 <div
@@ -108,6 +110,7 @@ export function RecoveryStepper({
                         : "bg-[var(--ofi-oat-low)] text-[var(--ofi-stone)] border border-[var(--ofi-border)]"
                   }`}
                 >
+                  <span className="sr-only">Step </span>
                   {isRejected ? "!" : idx + 1}
                 </div>
                 <span
@@ -117,11 +120,11 @@ export function RecoveryStepper({
                 >
                   {isRejected ? "Not confirmed" : step.label}
                 </span>
-              </div>
+              </li>
             );
           })}
-        </div>
-      </div>
+        </ol>
+      </nav>
     </div>
   );
 }

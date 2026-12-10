@@ -17,6 +17,7 @@ import {
   where,
 } from "firebase/firestore";
 import { getFirebaseDb, isFirebaseConfigured } from "@/config/firebase-client";
+import { API_ENDPOINTS, FIELD_LIMITS } from "@/config/limits";
 import type {
   ExtractedAttributes,
   ItemCategory,
@@ -107,13 +108,14 @@ export async function upsertUserProfile(
     if (!db) return;
 
     const cleanName =
-      (profile.displayName || "").trim().slice(0, 100) || "Community Member";
-    const cleanEmail = (profile.email || "").trim().slice(0, 254);
+      (profile.displayName || "").trim().slice(0, FIELD_LIMITS.displayName) ||
+      "Community Member";
+    const cleanEmail = (profile.email || "").trim().slice(0, FIELD_LIMITS.email);
     const rawPhoto =
       typeof profile.photoURL === "string" ? profile.photoURL.trim() : "";
     const cleanPhoto =
       rawPhoto &&
-      rawPhoto.length <= 2048 &&
+      rawPhoto.length <= FIELD_LIMITS.mediaUrl &&
       (rawPhoto.startsWith("https://") ||
         rawPhoto.startsWith("http://") ||
         rawPhoto.startsWith("/"))
@@ -149,7 +151,7 @@ export async function upsertUserProfile(
   }
 
   const headers = await buildAuthHeaders(session);
-  await fetch("/api/sandbox", {
+  await fetch(API_ENDPOINTS.sandbox, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify({ action: "upsertUser", user: profile }),
@@ -164,7 +166,7 @@ export async function uploadImageFile(
   const form = new FormData();
   form.append("file", file);
 
-  const res = await fetch("/api/upload", {
+  const res = await fetch(API_ENDPOINTS.upload, {
     method: "POST",
     headers,
     body: form,
@@ -185,7 +187,7 @@ export async function analyzeUploadedImage(
   imageUrl: string
 ): Promise<{ suggestedCategory: ItemCategory; attributes: ExtractedAttributes }> {
   const headers = await buildAuthHeaders(session);
-  const res = await fetch("/api/analyze-image", {
+  const res = await fetch(API_ENDPOINTS.analyzeImage, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify({ imageUrl }),
@@ -238,7 +240,7 @@ export async function createNotificationRecord(
   }
 
   const headers = await buildAuthHeaders(session);
-  await fetch("/api/sandbox", {
+  await fetch(API_ENDPOINTS.sandbox, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify({ action: "createNotification", notification: notif }),
@@ -258,7 +260,7 @@ export async function getUnreadNotificationCount(
   }
 
   const headers = await buildAuthHeaders(session);
-  const res = await fetch("/api/sandbox", { headers, cache: "no-store" });
+  const res = await fetch(API_ENDPOINTS.sandbox, { headers, cache: "no-store" });
   if (!res.ok) return 0;
   const data = (await res.json()) as { notifications?: NotificationItem[] };
   return (data.notifications || []).filter((n) => !n.read).length;
@@ -282,7 +284,7 @@ export async function markNotificationsRead(
   }
 
   const headers = await buildAuthHeaders(session);
-  await fetch("/api/sandbox", {
+  await fetch(API_ENDPOINTS.sandbox, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify({

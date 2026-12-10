@@ -49,18 +49,24 @@ export function NotificationsPanel({
             No alerts yet.
           </p>
         ) : (
-          <div className="divide-y divide-[var(--ofi-border)]">
+          <ul className="divide-y divide-[var(--ofi-border)] list-none m-0 p-0">
             {notifications.map((n) => (
-              <div
+              <li
                 key={n.id}
                 className={`py-3.5 flex items-start justify-between gap-3 ${
-                  n.read ? "opacity-75" : ""
+                  n.read ? "opacity-80" : ""
                 }`}
               >
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
                     {!n.read && (
-                      <span className="h-2 w-2 rounded-full bg-[var(--ofi-secondary)] shrink-0" />
+                      <>
+                        <span
+                          aria-hidden="true"
+                          className="h-2 w-2 rounded-full bg-[var(--ofi-secondary)] shrink-0"
+                        />
+                        <span className="sr-only">Unread alert: </span>
+                      </>
                     )}
                     <p className="text-sm font-medium text-[var(--ofi-ink)]">
                       {n.title}
@@ -76,18 +82,21 @@ export function NotificationsPanel({
                     Open
                   </Link>
                 )}
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </div>
     );
   }
 
   return (
-    <div className="ofi-card overflow-hidden">
+    <section aria-labelledby="sidebar-alerts-heading" className="ofi-card overflow-hidden">
       <div className="px-5 py-4 border-b border-[var(--ofi-border)] flex items-center justify-between">
-        <h2 className="font-serif text-lg font-medium text-[var(--ofi-ink)]">
+        <h2
+          id="sidebar-alerts-heading"
+          className="font-serif text-lg font-medium text-[var(--ofi-ink)]"
+        >
           Recent activity
         </h2>
         {unreadCount > 0 && (
@@ -104,14 +113,20 @@ export function NotificationsPanel({
       {notifications.length === 0 ? (
         <p className="p-5 text-xs text-[var(--ofi-stone)]">No activity yet.</p>
       ) : (
-        <div className="divide-y divide-[var(--ofi-border)]">
+        <ul className="divide-y divide-[var(--ofi-border)] list-none m-0 p-0">
           {notifications
             .slice(0, PAGINATION.dashboardNotificationPreview)
             .map((n) => (
-              <div key={n.id} className="p-4 space-y-1">
+              <li key={n.id} className="p-4 space-y-1">
                 <div className="flex items-center gap-2">
                   {!n.read && (
-                    <span className="h-2 w-2 rounded-full bg-[var(--ofi-secondary)] shrink-0" />
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className="h-2 w-2 rounded-full bg-[var(--ofi-secondary)] shrink-0"
+                      />
+                      <span className="sr-only">Unread alert: </span>
+                    </>
                   )}
                   <p className="text-xs font-medium text-[var(--ofi-ink)]">
                     {n.title}
@@ -128,19 +143,21 @@ export function NotificationsPanel({
                     Open →
                   </Link>
                 )}
-              </div>
+              </li>
             ))}
           {notifications.length > PAGINATION.dashboardNotificationPreview && onViewAll && (
-            <button
-              type="button"
-              onClick={onViewAll}
-              className="w-full py-3 text-center text-xs font-medium text-[var(--ofi-secondary-ink)] hover:bg-[var(--ofi-bg)] cursor-pointer"
-            >
-              View all {notifications.length} alerts →
-            </button>
+            <li>
+              <button
+                type="button"
+                onClick={onViewAll}
+                className="w-full py-3 text-center text-xs font-medium text-[var(--ofi-secondary-ink)] hover:bg-[var(--ofi-bg)] cursor-pointer"
+              >
+                View all {notifications.length} alerts →
+              </button>
+            </li>
           )}
-        </div>
+        </ul>
       )}
-    </div>
+    </section>
   );
 }

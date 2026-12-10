@@ -12,6 +12,7 @@ import {
 } from "firebase/auth";
 import { getDemoIdentity, type DemoPersona } from "@/config/demo";
 import { getFirebaseAuth } from "@/config/firebase-client";
+import { API_ENDPOINTS } from "@/config/limits";
 import { upsertUserProfile, type CallerSession } from "@/services/data-client";
 import {
   deriveDemoSecret,
@@ -214,7 +215,7 @@ export async function authenticateDemoPersona(
   persona: DemoPersona,
   isFirebaseMode: boolean
 ): Promise<AuthenticatedPersonaResult> {
-  const checkRes = await fetch("/api/demo-auth", {
+  const checkRes = await fetch(API_ENDPOINTS.demoAuth, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ persona }),

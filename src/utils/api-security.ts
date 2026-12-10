@@ -134,6 +134,23 @@ export function validateSameOriginRequest(req: {
   });
 }
 
+export const NO_STORE_HEADERS: Record<string, string> = {
+  "Cache-Control": "no-store, max-age=0",
+  "X-Content-Type-Options": "nosniff",
+};
+
+export function noStoreInit(
+  status = 200,
+  extraHeaders?: Record<string, string>
+): { status: number; headers: Record<string, string> } {
+  return {
+    status,
+    headers: extraHeaders
+      ? { ...NO_STORE_HEADERS, ...extraHeaders }
+      : { ...NO_STORE_HEADERS },
+  };
+}
+
 export function generateRequestId(): string {
   return crypto.randomUUID();
 }

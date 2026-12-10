@@ -2,7 +2,7 @@
  * Authoritative server-side Firestore REST and Local Sandbox loaders for API routes.
  * Enforces ownership, match participant checks, and attempt limits using caller credentials.
  */
-import { EXTERNAL_ENDPOINTS, SECURITY_LIMITS } from "@/config/limits";
+import { EXTERNAL_ENDPOINTS, PAGINATION, SECURITY_LIMITS } from "@/config/limits";
 import type { VerifiedCaller } from "@/services/auth-verify";
 import { readLocalDb } from "@/services/local-store";
 import type { ItemReport, MatchRecord, ReportSecretRecord } from "@/types";
@@ -101,7 +101,7 @@ async function runFirestoreSingleEqualityQuery<T>(
   collectionId: string,
   fieldPath: string,
   value: string,
-  limit = 50
+  limit = PAGINATION.firestoreQueryLimit
 ): Promise<T[]> {
   const baseUrl = getFirestoreBaseUrl();
   if (!baseUrl || !caller.rawToken) return [];
@@ -165,7 +165,7 @@ export async function fetchAuthoritativeCandidates(
         new Set(
           explicitIds
             .filter((id): id is string => typeof id === "string" && id.trim().length > 0)
-            .slice(0, 5)
+            .slice(0, PAGINATION.maxCandidateIds)
         )
       )
     : [];
@@ -196,7 +196,7 @@ export async function fetchAuthoritativeCandidates(
     "reports",
     "type",
     oppositeType,
-    50
+    PAGINATION.firestoreQueryLimit
   );
   return allOpposite.filter((r) => r.status !== "recovered");
 }
@@ -222,14 +222,14 @@ export async function fetchCallerExistingMatchPairs(
       "matches",
       "lostOwnerId",
       caller.uid,
-      100
+      PAGINATION.maxSandboxListLimit
     ),
     runFirestoreSingleEqualityQuery<MatchRecord>(
       caller,
       "matches",
       "foundOwnerId",
       caller.uid,
-      100
+      PAGINATION.maxSandboxListLimit
     ),
   ]);
 

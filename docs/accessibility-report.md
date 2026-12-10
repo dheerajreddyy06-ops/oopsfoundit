@@ -44,18 +44,19 @@ Executed after the final edit across **20 route/viewport/theme combinations** wh
    - Resolved a transient post-hydration color-contrast drop on active `Owner` / `Finder` switcher buttons by removing `disabled:opacity-70` and color-fade cross-transitions (`transition-none disabled:cursor-wait`) in `src/components/Navbar.tsx`, ensuring solid `#ffffff` text on `--ofi-primary` never passes through low-contrast intermediate frames.
    - Theme toggle controls expose clear `aria-label` (`Switch to dark mode` / `Switch to light mode`), `aria-pressed={isDark}`, and `44x44` touch targets on mobile.
 
-2. **Document Landmarks & Skip Navigation (`src/app/layout.tsx`, `src/components/Navbar.tsx`):**
+2. **Document Landmarks & Skip Navigation (`src/app/layout.tsx`, `src/components/Navbar.tsx`, `src/app/explore/page.tsx`, `src/components/matches/RecoveryStepper.tsx`):**
    - `<a href="#main-content">` Skip-to-main link targets `<main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">`.
-   - Footer navigation links wrapped in `<nav aria-label="Footer navigation">`; primary desktop/mobile navigation wrapped in labeled `<nav>` regions.
-   - `role="group" aria-label="Demo role switcher"` groups `Owner` and `Finder` controls with `aria-pressed` active state indicators.
+   - Footer navigation links wrapped in `<nav aria-label="Footer navigation">`; primary desktop/mobile navigation wrapped in labeled `<nav>` regions; Explore filter bar wrapped in semantic `<search aria-label="Filter community reports">` with `type="search"` input.
+   - `RecoveryStepper` uses `<header>` and `<nav aria-label="Recovery workflow stages"><ol>` with `aria-current="step"`.
+   - `role="group" aria-label="Demo role switcher"` groups `Owner` and `Finder` controls with `aria-pressed` active state indicators; Auth & Dashboard tablists support `ArrowLeft`/`ArrowRight` keyboard switching (`tabIndex` roving focus).
 
 3. **Heading Hierarchy & Structural Semantics:**
-   - Single `<h1>` on every route and dynamic error view, logical `<h2>` panel headings above `<h3>` item cards (`DashboardStats`, `MatchListCard`, `CaseCard`, `/explore`), and `<fieldset>` / `<legend>` grouping on clue pairs (`ReportDetailsFields`, `report/found`, `report/lost`).
+   - Single `<h1>` on every route and dynamic error view, logical `<h2>` panel headings above `<h3>` item cards (`DashboardStats` labeled `<article>` cards, `MatchListCard`, `CaseCard`, `/explore`), semantic `<ul>`/`<li>` report & notification lists (`NotificationsPanel`), and `<fieldset>` / `<legend>` grouping on clue pairs (`ReportDetailsFields`, `report/found`, `report/lost`).
 
-4. **Focus Management, Keyboard Interaction & Motion (`src/components/ClaimModal.tsx`, `src/app/globals.css`, `src/components/Navbar.tsx`):**
+4. **Focus Management, Keyboard Interaction & Motion (`src/components/ClaimModal.tsx`, `src/components/ConfidenceMeter.tsx`, `src/app/globals.css`, `src/components/Navbar.tsx`):**
    - `ClaimModal` moves initial focus onto `#claim-description`, traps `Tab` / `Shift+Tab` inside `[role="dialog"]`, dismisses on `Escape`, and restores focus to the invoking trigger button.
-   - Mobile navigation menu closes on `Escape` and restores focus to `#mobile-nav-menu` trigger button; `:focus-visible` outlines and `@media (prefers-reduced-motion: reduce)` are defined in `src/app/globals.css`.
-   - `ConfidenceMeter` exposes `role="progressbar"` (`aria-valuenow`, `aria-valuemin`, `aria-valuemax`, `aria-label`); alerts use `role="alert"` and live counts use `role="status"` / `aria-live="polite"`.
+   - Mobile navigation menu closes on `Escape` and restores focus to `#mobile-nav-menu` trigger button; `:focus-visible` outlines and `@media (prefers-reduced-motion: reduce)` are defined in `src/app/globals.css`; password visibility toggle exposes `aria-pressed`.
+   - `ConfidenceMeter` exposes `role="progressbar"` with descriptive `aria-valuetext` (`aria-valuenow`, `aria-valuemin`, `aria-valuemax`, `aria-label`) plus `<ul>`/`<li>` score breakdowns; alerts use `role="alert"` and live counts use `role="status"` / `aria-live="polite"`.
 
 ---
 

@@ -2,6 +2,7 @@
  * Configurable weighted scoring engine across Visual, Description, Category,
  * Location, and Time dimensions, plus deterministic explanation & fallback evaluators.
  */
+import { SECURITY_LIMITS } from "@/config/limits";
 import { MATCHING_WEIGHTS, SCORING_CONFIG } from "@/config/matching";
 import type {
   AdvisoryEvaluation,
@@ -131,10 +132,10 @@ export function computeTimeScore(lost: ItemReport, found: ItemReport): number {
     return SCORING_CONFIG.invalidDateNeutralScore;
   }
 
-  const diffHours = (foundMs - lostMs) / (1000 * 60 * 60);
+  const diffHours = (foundMs - lostMs) / SECURITY_LIMITS.msPerHour;
   // Found slightly before reported lost time (clock / estimate variance within grace hours) still plausible
   if (diffHours < SCORING_CONFIG.negativeHourGraceHours) {
-    const daysBefore = Math.abs(diffHours) / 24;
+    const daysBefore = Math.abs(diffHours) / SECURITY_LIMITS.hoursPerDay;
     if (daysBefore > SCORING_CONFIG.preLossMaxDaysBeforeFloor) {
       return SCORING_CONFIG.timeTailScore;
     }
@@ -143,7 +144,7 @@ export function computeTimeScore(lost: ItemReport, found: ItemReport): number {
     return Number(Math.max(SCORING_CONFIG.preLossFloorScore, decayed).toFixed(3));
   }
 
-  const absDays = Math.abs(diffHours) / 24;
+  const absDays = Math.abs(diffHours) / SECURITY_LIMITS.hoursPerDay;
   for (const bucket of SCORING_CONFIG.timeBuckets) {
     if (absDays <= bucket.maxDays) return bucket.score;
   }

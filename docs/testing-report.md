@@ -8,11 +8,13 @@
 ## 1. Automated Unit, Business-Logic & Security Tests
 
 **Command:** `npm run test:coverage` (`node --test --experimental-test-coverage tests/*.test.mjs`)  
-**Result:** **41 tests executed · 41 passed · 0 failed · 0 skipped** (`341.06ms` total coverage run)
+**Result:** **52 tests executed · 52 passed · 0 failed · 0 skipped** (`584.59ms` total coverage run)
 
 | Suite File | Cases Verified | Focus Areas |
 |---|---|---|
 | `tests/business-logic.test.mjs` | 9 tests | Tokenization/stop-word filtering, substring stem overlap, missing visual fallback multiplier, category `"Other"` score, monotonic timeline decay (grace window + buckets), weighted score clamping, verification fallback verdicts (`likely_owner`/`uncertain`/`unlikely`), validation helpers, 500-pair linear matching benchmark |
+| `tests/business-logic-efficiency.test.mjs` | 5 tests | Constant linear $O(n)$ per-pair benchmark across 250 vs 1,500 candidate pairs, weight sum `1.0` & `[0, 1]` bounds, zero-leak deterministic verification questions, partial-recall grading invariants, Gemini prompt role-separation contracts |
+| `tests/api-routes-and-guard.test.mjs` | 6 tests | `guardApiRoute` (`403`/`401`/`429`/`400`), prototype-pollution key stripping & trusted IP priority, live RS256 Firebase JWT signature + expiry validation with mocked certs, `firestore-server` sandbox & REST loaders, mocked Gemini AI + fallback branches, HTTP Route Handlers (`/api/demo-auth`, `/api/seal-clues`, `/api/analyze-image`, `/api/local-media/[filename]`, `/api/verify/questions`, `/api/sandbox`) |
 | `tests/theme-and-demo.test.mjs` | 8 tests | Light/Dark theme persistence & toggle helpers (`src/utils/theme.ts`), `buildSampleFoundCaseInput`, `formatAuthError` codes, non-WebCrypto `deriveDemoSecret`, structured JSON API logging (`logApiEvent`), malformed `scrypt` rejection & rate-limit windows, JPEG/WebP & invalid size handling, `formatPublicOwnerName` demo label formatting |
 | `tests/api-security.test.mjs` | 5 tests | `isValidSandboxUid` traversal/control guards, `validateSameOrigin` CSRF/Origin/`Sec-Fetch-Site`/`ALLOWED_ORIGINS`, `sealClues` fail-closed check in production runtime without `VERIFICATION_SECRET`, `createSafeErrorBody` exception redaction & SHA-256 `uidHash` logging, `readBoundedJson` & `getClientIp` |
 | `tests/security.test.mjs` | 5 tests | AES-256-GCM round-trip & tamper rejection, `scrypt` salt uniqueness & mismatch checks, SSRF URL allowlist, JPEG/PNG/WebP magic-byte enforcement, PII name minimization & rate limiter cap |
@@ -31,27 +33,38 @@ Coverage measured via Node's native V8 collector after the final edit (`npm run 
 
 | Module | Line % | Branch % | Function % | Scope Note |
 |---|---|---|---|---|
+| `src/services/api-guard.ts` | **100.00%** | 83.33% | 100.00% | Shared CSRF/Auth/Rate-Limit/JSON API guard |
+| `src/services/gemini-prompts.ts` | **100.00%** | 75.00% | 100.00% | Prompt builders for vision, match & verification |
+| `src/app/api/demo-auth/route.ts` | **100.00%** | 62.50% | 100.00% | Gated Demo Workspace capability endpoint |
+| `src/app/api/seal-clues/route.ts` | **100.00%** | 54.55% | 50.00% | AES-256-GCM clue sealing & question endpoint |
 | `src/utils/scoring.ts` | **100.00%** | 94.83% | 100.00% | Critical deterministic matching & evaluation engine |
 | `src/utils/crypto.ts` | **100.00%** | 82.35% | 100.00% | Critical AES-256-GCM clue sealing cipher |
-| `src/utils/logger.ts` | **100.00%** | 75.00% | 100.00% | Structured SHA-256 UID audit logger |
+| `src/utils/logger.ts` | **100.00%** | 100.00% | 100.00% | Structured SHA-256 UID audit logger |
 | `src/utils/theme.ts` | **100.00%** | 100.00% | 100.00% | Theme storage, OS resolution & toggle helpers |
 | `src/config/demo.ts` | **100.00%** | 100.00% | 100.00% | Demo persona & sample-case payload factory |
 | `src/config/limits.ts` | **100.00%** | 73.68% | 100.00% | Centralized bounds, endpoints & env parsing |
 | `src/config/matching.ts` | **100.00%** | 50.00% | 100.00% | Matching weights, thresholds & `SCORING_CONFIG` |
 | `src/utils/auth-helpers.ts` | **99.07%** | 86.67% | 100.00% | Auth formatting & demo crypto helpers |
-| `src/utils/api-security.ts` | **98.80%** | 92.86% | 100.00% | CSRF Origin guard, UID hygiene & error redaction |
-| `src/utils/validation.ts` | **98.62%** | 81.43% | 100.00% | SSRF allowlist, sanitization & magic bytes |
-| `src/services/local-store.ts` | **97.47%** | 42.86% | 75.00% | Serialized JSON storage lock |
-| `src/services/sandbox-handlers.ts` | **95.89%** | 72.86% | 91.30% | Extracted sandbox auth, CRUD, claim & verification handlers |
+| `src/utils/api-security.ts` | **98.91%** | 90.91% | 100.00% | CSRF Origin guard, UID hygiene, `no-store` & redaction |
+| `src/utils/validation.ts` | **98.62%** | 82.19% | 100.00% | SSRF allowlist, sanitization & magic bytes |
+| `src/services/local-store.ts` | **97.47%** | 50.00% | 75.00% | Serialized JSON storage lock |
+| `src/services/sandbox-handlers.ts` | **96.32%** | 79.07% | 91.30% | Extracted sandbox auth, CRUD, claim & verification handlers |
+| `src/services/firestore-server.ts` | **95.22%** | 67.47% | 94.44% | Sandbox & REST Firestore authoritative loaders |
 | `src/utils/password.ts` | **93.65%** | 77.78% | 100.00% | Scrypt + `timingSafeEqual` |
-| `src/utils/rate-limit.ts` | **90.74%** | 85.71% | 83.33% | Sliding-window rate limit & bounded JSON |
-| `src/services/storage.ts` | **85.54%** | 80.00% | 100.00% | Local upload path; cloud `@vercel/blob` branch skipped locally |
-| `tests/helpers/ts-loader.mjs` | **97.44%** | 90.00% | 100.00% | TypeScript test loader helper |
-| **All Exercised Files Total** | **97.27%** | **81.05%** | **95.88%** | Across all instrumented files above |
+| `src/app/api/local-media/[filename]/route.ts` | **92.59%** | 73.33% | 100.00% | Canonical local image server route |
+| `src/services/auth-verify.ts` | **91.81%** | 58.33% | 100.00% | RS256 Firebase JWT verifier & sandbox caller checks |
+| `src/utils/rate-limit.ts` | **91.47%** | 79.31% | 85.71% | Trusted IP, sliding-window rate limit & prototype-safe JSON |
+| `src/app/api/verify/questions/route.ts` | **86.84%** | 66.67% | 50.00% | Cached & generated verification questions route |
+| `src/services/storage.ts` | **86.05%** | 80.00% | 100.00% | Local upload path; cloud `@vercel/blob` branch skipped locally |
+| `src/app/api/analyze-image/route.ts` | **85.92%** | 81.82% | 50.00% | Vision attribute extraction route |
+| `src/services/gemini.ts` | **79.26%** | 58.62% | 100.00% | Gemini Vision, hybrid scoring & verification fallbacks |
+| `src/app/api/sandbox/route.ts` | **78.81%** | 57.14% | 100.00% | Sandbox GET/POST/PATCH HTTP route handler |
+| `tests/helpers/ts-loader.mjs` | **97.62%** | 91.67% | 100.00% | TypeScript & `next/server` test loader helper |
+| **All Exercised Files Total** | **94.13%** | **76.41%** | **94.70%** | Across all 27 instrumented server, route & utility modules above |
 
 ### Modules Outside Unit V8 Instrumentation
 - **React Client Pages & UI Components (`src/app/**/*.tsx`, `src/components/**/*.tsx`):** Verified against a live `next start` production build using Playwright interactive E2E journeys and `axe-core` WCAG 2.1 AA audits across desktop (`1440px`) and mobile (`390px`) in both Light and Dark themes.
-- **External Network Adapters (`src/services/gemini.ts`, `src/services/firestore-server.ts`, `src/services/auth-verify.ts`, `src/services/data-client/*`):** Core validation, scoring, encryption, and security functions are `95–100%` covered in Node unit tests; HTTP flows are verified live in local Sandbox mode. Live third-party cloud network retries remain gated behind live credentials.
+- **Live Cloud Adapters & Remaining Routes (`/api/upload`, `/api/match`, `/api/verify/evaluate`, `src/services/data-client/*`):** Exercised live in end-to-end server/browser flows; cloud network retries against live Vertex/Firebase endpoints are verified on Vercel deployments.
 
 ---
 

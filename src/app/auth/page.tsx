@@ -9,6 +9,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Loader2, Lock, Sparkles, UserCheck } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
+import { FIELD_LIMITS } from "@/config/limits";
 
 export default function AuthPage() {
   const router = useRouter();
@@ -82,7 +83,7 @@ export default function AuthPage() {
 
   return (
     <div className="w-full px-4 sm:px-6 lg:px-10 py-8 lg:py-10 space-y-6">
-      <div className="space-y-1.5">
+      <header className="space-y-1.5">
         <span className="text-xs font-medium uppercase tracking-wider text-[var(--ofi-secondary-ink)]">
           Account &amp; demo access
         </span>
@@ -94,7 +95,7 @@ export default function AuthPage() {
             ? "Connected to Firebase Authentication (Email/Password & Google Sign-In)."
             : "Running in Local Sandbox mode with full matching, encryption, and verification rules active."}
         </p>
-      </div>
+      </header>
 
       {user && (
         <div className="ofi-alert-success flex flex-wrap items-center justify-between gap-3">
@@ -135,11 +136,20 @@ export default function AuthPage() {
               id="auth-tab-signin"
               type="button"
               role="tab"
+              tabIndex={mode === "signin" ? 0 : -1}
               aria-selected={mode === "signin"}
               aria-controls="auth-form-panel"
               onClick={() => {
                 setMode("signin");
                 setError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+                  e.preventDefault();
+                  setMode("register");
+                  setError(null);
+                  document.getElementById("auth-tab-register")?.focus();
+                }
               }}
               className={`flex-1 min-h-[38px] rounded-[4px] text-sm font-medium transition-colors cursor-pointer ${
                 mode === "signin"
@@ -153,11 +163,20 @@ export default function AuthPage() {
               id="auth-tab-register"
               type="button"
               role="tab"
+              tabIndex={mode === "register" ? 0 : -1}
               aria-selected={mode === "register"}
               aria-controls="auth-form-panel"
               onClick={() => {
                 setMode("register");
                 setError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+                  e.preventDefault();
+                  setMode("signin");
+                  setError(null);
+                  document.getElementById("auth-tab-signin")?.focus();
+                }
               }}
               className={`flex-1 min-h-[38px] rounded-[4px] text-sm font-medium transition-colors cursor-pointer ${
                 mode === "register"
@@ -233,15 +252,16 @@ export default function AuthPage() {
                       mode === "signin" ? "current-password" : "new-password"
                     }
                     required
-                    minLength={6}
+                    minLength={FIELD_LIMITS.minPasswordLength}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
+                    placeholder={`Minimum ${FIELD_LIMITS.minPasswordLength} characters`}
                     className="ofi-input pr-11"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
+                    aria-pressed={showPassword}
                     aria-label={showPassword ? "Hide password" : "Show password"}
                     className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-9 h-9 rounded-[4px] text-[var(--ofi-stone)] hover:bg-[var(--ofi-oat-low)] hover:text-[var(--ofi-ink)] cursor-pointer"
                   >
@@ -319,7 +339,7 @@ export default function AuthPage() {
                 type="button"
                 disabled={isActionBusy}
                 onClick={() => void handleDemo("finder")}
-                className="w-full rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] p-4 text-left hover:bg-[var(--ofi-bg)] transition-colors cursor-pointer disabled:opacity-60"
+                className="w-full rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] p-4 text-left hover:bg-[var(--ofi-bg)] transition-colors cursor-pointer disabled:cursor-wait"
               >
                 <div className="flex items-center justify-between">
                   <span className="font-serif text-lg font-medium text-[var(--ofi-ink)]">
@@ -339,7 +359,7 @@ export default function AuthPage() {
                 type="button"
                 disabled={isActionBusy}
                 onClick={() => void handleDemo("seeker")}
-                className="w-full rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] p-4 text-left hover:bg-[var(--ofi-primary-container)]/40 transition-colors cursor-pointer disabled:opacity-60"
+                className="w-full rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] p-4 text-left hover:bg-[var(--ofi-primary-container)]/40 transition-colors cursor-pointer disabled:cursor-wait"
               >
                 <div className="flex items-center justify-between">
                   <span className="font-serif text-lg font-medium text-[var(--ofi-ink)]">

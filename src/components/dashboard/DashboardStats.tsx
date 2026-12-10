@@ -24,14 +24,17 @@ export function DashboardStats({
 }: DashboardStatsProps) {
   return (
     <section
-      aria-label="Account summary"
+      aria-labelledby="account-summary-heading"
       className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-stretch"
     >
+      <h2 id="account-summary-heading" className="sr-only">
+        Account summary
+      </h2>
       <article className="rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] p-5 flex flex-col gap-2">
         <div className="flex items-center justify-between">
-          <span className="text-[13px] font-medium text-[var(--ofi-stone)]">
+          <h3 className="text-[13px] font-medium text-[var(--ofi-stone)]">
             My posts
-          </span>
+          </h3>
           <Search className="h-4 w-4 text-[var(--ofi-stone)]" aria-hidden="true" />
         </div>
         <div className="flex items-baseline gap-2.5">
@@ -46,9 +49,9 @@ export function DashboardStats({
 
       <article className="rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] p-5 flex flex-col gap-2">
         <div className="flex items-center justify-between">
-          <span className="text-[13px] font-medium text-[var(--ofi-stone)]">
+          <h3 className="text-[13px] font-medium text-[var(--ofi-stone)]">
             Potential matches
-          </span>
+          </h3>
           <GitCompareArrows
             className="h-4 w-4 text-[var(--ofi-secondary)]"
             aria-hidden="true"
@@ -66,9 +69,9 @@ export function DashboardStats({
 
       <article className="rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] p-5 flex flex-col gap-2">
         <div className="flex items-center justify-between">
-          <span className="text-[13px] font-medium text-[var(--ofi-stone)]">
+          <h3 className="text-[13px] font-medium text-[var(--ofi-stone)]">
             Verified &amp; returned
-          </span>
+          </h3>
           <CheckCircle2
             className="h-4 w-4 text-[var(--ofi-success)]"
             aria-hidden="true"

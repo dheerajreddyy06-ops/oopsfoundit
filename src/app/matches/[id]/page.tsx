@@ -392,7 +392,10 @@ export default function MatchDetailPage() {
             </p>
           </div>
 
-          <div className="ofi-card-muted p-4 flex items-center gap-4">
+          <article
+            aria-label="Matched item summary"
+            className="ofi-card-muted p-4 flex items-center gap-4"
+          >
             {thumbUrl ? (
               <img
                 src={thumbUrl}
@@ -413,7 +416,7 @@ export default function MatchDetailPage() {
                 {Math.round(match.confidenceScore * 100)}% AI match
               </p>
             </div>
-          </div>
+          </article>
 
           <section
             aria-label="Ownership verification workflow"

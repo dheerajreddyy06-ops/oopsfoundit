@@ -42,6 +42,10 @@ export const FIELD_LIMITS = {
   defaultSanitizeLength: 1000,
   publicNameSingle: 24,
   publicNameFirst: 20,
+  maxUidLength: 128,
+  bearerPrefixLength: 7,
+  geminiMaxColors: 4,
+  geminiMaxMarks: 5,
 } as const;
 
 export const API_PAYLOAD_LIMITS = {
@@ -67,6 +71,8 @@ export const PAGINATION = {
   recentPreviewCount: envInt("RECENT_PREVIEW_COUNT", 3),
   dashboardNotificationPreview: envInt("DASHBOARD_NOTIF_PREVIEW", 4),
   maxSandboxListLimit: envInt("MAX_SANDBOX_LIST_LIMIT", 100),
+  firestoreQueryLimit: envInt("FIRESTORE_QUERY_LIMIT", 50),
+  maxCandidateIds: envInt("MAX_CANDIDATE_MATCH_IDS", 5),
 } as const;
 
 export const SECURITY_LIMITS = {
@@ -81,6 +87,15 @@ export const SECURITY_LIMITS = {
   jwtClockSkewSec: envInt("JWT_CLOCK_SKEW_SEC", 300),
   minVerificationSecretLength: 32,
   sandboxUidMaxLength: 64,
+  maxIpHeaderLength: 64,
+  msPerSecond: 1_000,
+  msPerHour: 3_600_000,
+  hoursPerDay: 24,
+  bytesPerKilobyte: 1_024,
+  defaultJsonLimitBytes: 65_536,
+  rateLimitPruneIntervalMs: 60_000,
+  rateLimitPruneCutoffMinMs: 120_000,
+  minRetryAfterMs: 1_000,
 } as const;
 
 export const EXTERNAL_ENDPOINTS = {
@@ -107,4 +122,21 @@ export const MEDIA_POLICY = {
   ] as const,
   caseNumberMin: 1000,
   caseNumberSpan: 9000,
+  casePairCodeMin: 1000,
+  casePairCodeSpan: 9000,
+  mediaCacheMaxAgeSec: 31_536_000,
+  uploadFilenameLength: 60,
+  localUploadIdLength: 8,
+} as const;
+
+export const API_ENDPOINTS = {
+  upload: "/api/upload",
+  analyzeImage: "/api/analyze-image",
+  sealClues: "/api/seal-clues",
+  match: "/api/match",
+  verifyQuestions: "/api/verify/questions",
+  verifyEvaluate: "/api/verify/evaluate",
+  sandbox: "/api/sandbox",
+  demoAuth: "/api/demo-auth",
+  localMediaPrefix: "/api/local-media/",
 } as const;

@@ -5,7 +5,7 @@
  * verification attempts, finder approval decisions, and notifications.
  */
 import crypto from "node:crypto";
-import { FIELD_LIMITS, PAGINATION, SECURITY_LIMITS } from "@/config/limits";
+import { API_ENDPOINTS, FIELD_LIMITS, PAGINATION, SECURITY_LIMITS } from "@/config/limits";
 import type { VerifiedCaller } from "@/services/auth-verify";
 import {
   readLocalDb,
@@ -209,7 +209,7 @@ async function handleSignIn(
   const storedHash = db.passwordHashes[cleanEmail];
   if (!storedHash || !verifyPasswordScrypt(password, storedHash)) {
     logApiEvent({
-      route: "/api/sandbox",
+      route: API_ENDPOINTS.sandbox,
       requestId,
       status: 401,
       latencyMs: Date.now() - startedAt,

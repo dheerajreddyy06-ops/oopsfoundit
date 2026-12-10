@@ -8,6 +8,7 @@
 
 import { Timestamp, doc, getDoc, updateDoc } from "firebase/firestore";
 import { getFirebaseDb, isFirebaseConfigured } from "@/config/firebase-client";
+import { API_ENDPOINTS } from "@/config/limits";
 import type {
   AdvisoryEvaluation,
   ItemReport,
@@ -55,7 +56,7 @@ export async function getMatchBundle(
   }
 
   const headers = await buildAuthHeaders(session);
-  const res = await fetch("/api/sandbox", {
+  const res = await fetch(API_ENDPOINTS.sandbox, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify({ action: "getMatchBundle", matchId }),
@@ -78,7 +79,7 @@ export async function requestOwnershipVerification(
   let questions = foundReport.verificationQuestions || [];
 
   if (questions.length === 0) {
-    const qRes = await fetch("/api/verify/questions", {
+    const qRes = await fetch(API_ENDPOINTS.verifyQuestions, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify({ matchId: match.id }),
@@ -120,7 +121,7 @@ export async function requestOwnershipVerification(
     };
   }
 
-  const res = await fetch("/api/sandbox", {
+  const res = await fetch(API_ENDPOINTS.sandbox, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify({
@@ -151,7 +152,7 @@ export async function submitVerificationAnswers(
 ): Promise<MatchRecord> {
   const headers = await buildAuthHeaders(session);
 
-  const evalRes = await fetch("/api/verify/evaluate", {
+  const evalRes = await fetch(API_ENDPOINTS.verifyEvaluate, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify({
@@ -202,7 +203,7 @@ export async function submitVerificationAnswers(
     };
   }
 
-  const res = await fetch("/api/sandbox", {
+  const res = await fetch(API_ENDPOINTS.sandbox, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify({
@@ -293,7 +294,7 @@ export async function submitFinderDecision(
   }
 
   const headers = await buildAuthHeaders(session);
-  const res = await fetch("/api/sandbox", {
+  const res = await fetch(API_ENDPOINTS.sandbox, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify({
@@ -366,7 +367,7 @@ export async function markMatchAsRecovered(
   }
 
   const headers = await buildAuthHeaders(session);
-  const res = await fetch("/api/sandbox", {
+  const res = await fetch(API_ENDPOINTS.sandbox, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify({ action: "markRecovered", matchId: match.id }),

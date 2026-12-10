@@ -1,17 +1,25 @@
 /**
+ * @module services/gemini
  * Server-side Gemini AI client for Oops! Found It: visual attribute extraction,
  * hybrid match reasoning, privacy-preserving verification questions, and advisory evaluation.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
 import { GoogleGenAI } from "@google/genai";
-import { SECURITY_LIMITS } from "@/config/limits";
+import { API_ENDPOINTS, FIELD_LIMITS, SECURITY_LIMITS } from "@/config/limits";
 import {
   ALLOWED_IMAGE_MIMES,
   DEFAULT_GEMINI_MODEL,
-  ITEM_CATEGORIES,
   MAX_UPLOAD_BYTES,
+  SCORING_CONFIG,
 } from "@/config/matching";
+import {
+  buildAnswerEvaluationPrompt,
+  buildImageAnalysisPrompt,
+  buildMatchEvaluationPrompt,
+  buildQuestionGenerationPrompt,
+} from "@/services/gemini-prompts";
+import { getLocalUploadsDir } from "@/services/storage";
 import type {
   AdvisoryEvaluation,
   ExtractedAttributes,
@@ -27,7 +35,6 @@ import {
   evaluateAnswersFallback,
 } from "@/utils/scoring";
 import { normalizeCategory } from "@/utils/validation";
-import { getLocalUploadsDir } from "@/services/storage";
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -38,7 +45,7 @@ function getGeminiClient(): GoogleGenAI | null {
   return new GoogleGenAI({ apiKey });
 }
 
-function parseJsonSafely<T>(rawText: string | undefined): T | null {
+export function parseGeminiJson<T>(rawText: string | undefined): T | null {
   if (!rawText) return null;
   const cleaned = rawText
     .replace(/^```json\s*/i, "")
@@ -55,6 +62,60 @@ function parseJsonSafely<T>(rawText: string | undefined): T | null {
 export interface ImageAnalysisResult {
   suggestedCategory: ItemCategory;
   attributes: ExtractedAttributes;
+}
+
+async function resolveImagePayload(
+  imageInput: string,
+  explicitMimeType?: string
+): Promise<{ mimeType: string; base64Data: string }> {
+  let mimeType = explicitMimeType || "image/jpeg";
+  let base64Data = "";
+
+  if (imageInput.startsWith("data:")) {
+    const match = imageInput.match(/^data:([^;]+);base64,(.+)$/);
+    if (match) {
+      mimeType = match[1];
+      base64Data = match[2];
+    }
+  } else if (imageInput.startsWith(API_ENDPOINTS.localMediaPrefix)) {
+    const safeName = path.basename(imageInput);
+    const lower = safeName.toLowerCase();
+    mimeType = lower.endsWith(".png")
+      ? "image/png"
+      : lower.endsWith(".webp")
+        ? "image/webp"
+        : "image/jpeg";
+    const buf = await fs.readFile(path.join(getLocalUploadsDir(), safeName));
+    base64Data = buf.toString("base64");
+  } else if (imageInput.startsWith("http://") || imageInput.startsWith("https://")) {
+    const res = await fetch(imageInput, {
+      signal: AbortSignal.timeout(SECURITY_LIMITS.mediaFetchTimeoutMs),
+    });
+    if (!res.ok) throw new Error("Unable to fetch stored image for analysis.");
+    const rawMime = res.headers.get("content-type")?.split(";")[0]?.trim() || mimeType;
+    if (
+      !ALLOWED_IMAGE_MIMES.includes(
+        rawMime as (typeof ALLOWED_IMAGE_MIMES)[number]
+      )
+    ) {
+      throw new Error("Unsupported remote image content type.");
+    }
+    mimeType = rawMime;
+    const contentLength = Number(res.headers.get("content-length") || "0");
+    if (contentLength > MAX_UPLOAD_BYTES) {
+      throw new Error("Remote image exceeds maximum allowed size.");
+    }
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.byteLength === 0 || buf.byteLength > MAX_UPLOAD_BYTES) {
+      throw new Error("Remote image payload exceeds maximum allowed size.");
+    }
+    base64Data = buf.toString("base64");
+  }
+
+  if (!base64Data) {
+    throw new Error("Invalid image payload for Gemini Vision.");
+  }
+  return { mimeType, base64Data };
 }
 
 export async function analyzeItemImage(
@@ -78,65 +139,10 @@ export async function analyzeItemImage(
   }
 
   try {
-    let base64Data = "";
-    let mimeType = explicitMimeType || "image/jpeg";
-
-    if (imageInput.startsWith("data:")) {
-      const match = imageInput.match(/^data:([^;]+);base64,(.+)$/);
-      if (match) {
-        mimeType = match[1];
-        base64Data = match[2];
-      }
-    } else if (imageInput.startsWith("/api/local-media/")) {
-      const safeName = path.basename(imageInput);
-      const lower = safeName.toLowerCase();
-      mimeType = lower.endsWith(".png")
-        ? "image/png"
-        : lower.endsWith(".webp")
-          ? "image/webp"
-          : "image/jpeg";
-      const buf = await fs.readFile(
-        path.join(getLocalUploadsDir(), safeName)
-      );
-      base64Data = buf.toString("base64");
-    } else if (imageInput.startsWith("http://") || imageInput.startsWith("https://")) {
-      const res = await fetch(imageInput, {
-        signal: AbortSignal.timeout(SECURITY_LIMITS.mediaFetchTimeoutMs),
-      });
-      if (!res.ok) throw new Error("Unable to fetch stored image for analysis.");
-      const rawMime = res.headers.get("content-type")?.split(";")[0]?.trim() || mimeType;
-      if (
-        !ALLOWED_IMAGE_MIMES.includes(
-          rawMime as (typeof ALLOWED_IMAGE_MIMES)[number]
-        )
-      ) {
-        throw new Error("Unsupported remote image content type.");
-      }
-      mimeType = rawMime;
-      const contentLength = Number(res.headers.get("content-length") || "0");
-      if (contentLength > MAX_UPLOAD_BYTES) {
-        throw new Error("Remote image exceeds maximum allowed size.");
-      }
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.byteLength === 0 || buf.byteLength > MAX_UPLOAD_BYTES) {
-        throw new Error("Remote image payload exceeds maximum allowed size.");
-      }
-      base64Data = buf.toString("base64");
-    }
-
-    if (!base64Data) {
-      throw new Error("Invalid image payload for Gemini Vision.");
-    }
-
-    const prompt = `Analyze this lost-or-found item photograph. Return ONLY valid JSON with these exact keys:
-{
-  "suggestedCategory": one of ${JSON.stringify(ITEM_CATEGORIES)},
-  "colors": array of 1-3 primary color strings,
-  "material": short string (e.g. "Matte plastic and leatherette", "Canvas"),
-  "brandOrModel": short string (e.g. "Sony WH-1000XM5", "Apple AirPods", or "Unknown"),
-  "distinguishingMarks": array of 0-4 concise visible clues (stickers, scuffs, charms, patterns),
-  "summary": 1-2 sentence objective visual description suitable for lost-and-found matching
-}`;
+    const { mimeType, base64Data } = await resolveImagePayload(
+      imageInput,
+      explicitMimeType
+    );
 
     const response = await ai.models.generateContent({
       model: DEFAULT_GEMINI_MODEL,
@@ -145,16 +151,14 @@ export async function analyzeItemImage(
           role: "user",
           parts: [
             { inlineData: { mimeType, data: base64Data } },
-            { text: prompt },
+            { text: buildImageAnalysisPrompt() },
           ],
         },
       ],
-      config: {
-        responseMimeType: "application/json",
-      },
+      config: { responseMimeType: "application/json" },
     });
 
-    const parsed = parseJsonSafely<{
+    const parsed = parseGeminiJson<{
       suggestedCategory?: string;
       colors?: string[];
       material?: string;
@@ -169,12 +173,15 @@ export async function analyzeItemImage(
       suggestedCategory: normalizeCategory(parsed.suggestedCategory),
       attributes: {
         colors: Array.isArray(parsed.colors)
-          ? parsed.colors.map(String).slice(0, 4)
+          ? parsed.colors.map(String).slice(0, FIELD_LIMITS.geminiMaxColors)
           : [],
         material: typeof parsed.material === "string" ? parsed.material : "",
-        brandOrModel: typeof parsed.brandOrModel === "string" ? parsed.brandOrModel : "",
+        brandOrModel:
+          typeof parsed.brandOrModel === "string" ? parsed.brandOrModel : "",
         distinguishingMarks: Array.isArray(parsed.distinguishingMarks)
-          ? parsed.distinguishingMarks.map(String).slice(0, 5)
+          ? parsed.distinguishingMarks
+              .map(String)
+              .slice(0, FIELD_LIMITS.geminiMaxMarks)
           : [],
         summary:
           typeof parsed.summary === "string"
@@ -222,40 +229,14 @@ export async function evaluateMatchWithGemini(
   }
 
   try {
-    const prompt = `You are the Oops! Found It AI matching engine. Compare this Lost report and Found report using their real metadata and visual attributes. Never invent facts not present below.
-
-LOST REPORT:
-- Title: ${lost.title}
-- Category: ${lost.category}
-- Description: ${lost.description}
-- Visual Attributes: ${JSON.stringify(lost.extractedAttributes)}
-- Location: ${lost.locationArea} (${lost.locationLandmark})
-- Date/Time: ${lost.eventDate}
-
-FOUND REPORT:
-- Title: ${found.title}
-- Category: ${found.category}
-- Description: ${found.description}
-- Visual Attributes: ${JSON.stringify(found.extractedAttributes)}
-- Location: ${found.locationArea} (${found.locationLandmark})
-- Date/Time: ${found.eventDate}
-
-Baseline deterministic sub-scores (0.00-1.00): ${JSON.stringify(deterministicSubScores)}
-
-Return ONLY valid JSON:
-{
-  "visualScore": number between 0 and 1,
-  "descriptionScore": number between 0 and 1,
-  "explanation": concise 2-3 sentence plain-English explanation citing specific shared or conflicting clues (visuals, category, location, timing). Remind that human verification is required.
-}`;
-
+    const prompt = buildMatchEvaluationPrompt(lost, found, deterministicSubScores);
     const response = await ai.models.generateContent({
       model: DEFAULT_GEMINI_MODEL,
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       config: { responseMimeType: "application/json" },
     });
 
-    const parsed = parseJsonSafely<{
+    const parsed = parseGeminiJson<{
       visualScore?: number;
       descriptionScore?: number;
       explanation?: string;
@@ -319,30 +300,15 @@ export async function generateVerificationQuestions(
   }
 
   try {
-    const prompt = `You are generating ownership verification questions for a ${category} item ("${itemTitle}").
-Below are the finder's PRIVATE clues (promptHint + expectedDetail).
-CRITICAL SECURITY RULE: Your questions MUST ask the claimant to prove they know each detail WITHOUT leaking, hinting at, or revealing any words from expectedDetail!
-
-Private clues:
-${JSON.stringify(clues)}
-
-Return ONLY valid JSON:
-{
-  "questions": array of ${clues.length} clear, polite, non-leading verification questions (one per clue)
-}`;
-
+    const prompt = buildQuestionGenerationPrompt(clues, itemTitle, category);
     const response = await ai.models.generateContent({
       model: DEFAULT_GEMINI_MODEL,
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       config: { responseMimeType: "application/json" },
     });
 
-    const parsed = parseJsonSafely<{ questions?: string[] }>(response.text);
-    if (
-      !parsed ||
-      !Array.isArray(parsed.questions) ||
-      parsed.questions.length === 0
-    ) {
+    const parsed = parseGeminiJson<{ questions?: string[] }>(response.text);
+    if (!parsed || !Array.isArray(parsed.questions) || parsed.questions.length === 0) {
       throw new Error("Invalid question generation output.");
     }
 
@@ -366,36 +332,14 @@ export async function evaluateVerificationAnswers(
   }
 
   try {
-    const prompt = `You are an ADVISORY ownership verification assistant. Compare the claimant's answers holistically against the finder's private expected details.
-EVALUATION GUIDELINES:
-- Do NOT require exact verbatim memory! Accept approximate descriptions, synonyms, close color/brand phrasing, and partial recall.
-- Tolerate minor spelling typos in BOTH the finder's expected detail and the claimant's answer (for example, 'dont' vs 'dot', 'haall' vs 'hall', 'scracth' vs 'scratch') by interpreting intended meaning in context of a physical item.
-- If a claimant cannot recall one minor detail ("(Cannot recall this detail)" or blank) but gives enough accurate, meaningful evidence on other details to reasonably establish ownership, classify as "likely_owner" (with a realistic score such as 0.70-0.85) and note what aligned.
-- Reserve "unlikely" for direct contradictions or purely vague guesses with zero supporting evidence.
-- Your output is strictly advisory for the human finder; never instruct automatic approval and do not leak exact unmentioned secret details.
-
-Verification items:
-${clues
-  .map(
-    (c, idx) =>
-      `Q${idx + 1}: ${questions[idx] || c.promptHint}\nExpected Secret Detail: ${c.expectedDetail}\nClaimant Answer: ${answers[idx] || "(No answer provided)"}`
-  )
-  .join("\n\n")}
-
-Return ONLY valid JSON:
-{
-  "score": number between 0 and 1 representing semantic alignment,
-  "verdict": one of "likely_owner" | "uncertain" | "unlikely",
-  "summary": 1-2 sentence objective advisory assessment for the finder explaining which points aligned or missed
-}`;
-
+    const prompt = buildAnswerEvaluationPrompt(clues, questions, answers);
     const response = await ai.models.generateContent({
       model: DEFAULT_GEMINI_MODEL,
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       config: { responseMimeType: "application/json" },
     });
 
-    const parsed = parseJsonSafely<{
+    const parsed = parseGeminiJson<{
       score?: number;
       verdict?: "likely_owner" | "uncertain" | "unlikely";
       summary?: string;
@@ -408,15 +352,15 @@ Return ONLY valid JSON:
     const score =
       typeof parsed.score === "number" && !Number.isNaN(parsed.score)
         ? Number(Math.min(1, Math.max(0, parsed.score)).toFixed(2))
-        : 0.5;
+        : SCORING_CONFIG.geminiFallbackNeutralScore;
     const verdict =
       parsed.verdict === "likely_owner" ||
       parsed.verdict === "uncertain" ||
       parsed.verdict === "unlikely"
         ? parsed.verdict
-        : score >= 0.65
+        : score >= SCORING_CONFIG.geminiLikelyVerdictMin
           ? "likely_owner"
-          : score >= 0.35
+          : score >= SCORING_CONFIG.geminiUncertainVerdictMin
             ? "uncertain"
             : "unlikely";
 

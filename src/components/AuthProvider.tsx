@@ -25,12 +25,14 @@ import {
   updateProfile,
   type User,
 } from "firebase/auth";
-import { getDemoIdentity, type DemoPersona } from "@/config/demo";
+import type { DemoPersona } from "@/config/demo";
+import { getDemoIdentity } from "@/config/demo";
 import {
   getFirebaseAuth,
   getGoogleProvider,
   isFirebaseConfigured,
 } from "@/config/firebase-client";
+import { API_ENDPOINTS } from "@/config/limits";
 import {
   getUnreadNotificationCount,
   upsertUserProfile,
@@ -209,7 +211,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const res = await fetch("/api/sandbox", {
+      const res = await fetch(API_ENDPOINTS.sandbox, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -272,7 +274,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const res = await fetch("/api/sandbox", {
+      const res = await fetch(API_ENDPOINTS.sandbox, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

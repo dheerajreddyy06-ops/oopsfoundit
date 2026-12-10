@@ -1,4 +1,10 @@
+/**
+ * @module utils/rate-limit
+ * Sliding-window rate limiter, bounded prototype-safe JSON request reader,
+ * and normalized proxy client-IP extractor.
+ */
 import type { NextRequest } from "next/server";
+import { SECURITY_LIMITS } from "@/config/limits";
 
 interface RateBucket {
   timestamps: number[];
@@ -6,11 +12,13 @@ interface RateBucket {
 
 const buckets = new Map<string, RateBucket>();
 let lastPruneAt = Date.now();
+const UNSAFE_JSON_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 function pruneBuckets(now: number, windowMs: number) {
-  if (now - lastPruneAt < 60_000) return;
+  if (now - lastPruneAt < SECURITY_LIMITS.rateLimitPruneIntervalMs) return;
   lastPruneAt = now;
-  const cutoff = now - Math.max(windowMs, 120_000);
+  const cutoff =
+    now - Math.max(windowMs, SECURITY_LIMITS.rateLimitPruneCutoffMinMs);
   for (const [key, bucket] of buckets.entries()) {
     const active = bucket.timestamps.filter((ts) => ts > cutoff);
     if (active.length === 0) {
@@ -44,12 +52,15 @@ export function checkRateLimit(
 
   if (recent.length >= maxRequests) {
     const oldest = recent[0] ?? now;
-    const retryAfterMs = Math.max(1000, oldest + windowMs - now);
+    const retryAfterMs = Math.max(
+      SECURITY_LIMITS.minRetryAfterMs,
+      oldest + windowMs - now
+    );
     buckets.set(key, { timestamps: recent });
     return {
       allowed: false,
       remaining: 0,
-      retryAfterSeconds: Math.ceil(retryAfterMs / 1000),
+      retryAfterSeconds: Math.ceil(retryAfterMs / SECURITY_LIMITS.msPerSecond),
     };
   }
 
@@ -62,28 +73,36 @@ export function checkRateLimit(
   };
 }
 
+/**
+ * Extracts a sanitized client IP preferring trusted platform headers when present.
+ */
 export function getClientIp(req: NextRequest): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
+  const platformIp =
+    req.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("cf-connecting-ip")?.trim();
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   const realIp = req.headers.get("x-real-ip")?.trim();
-  return realIp || "local";
+  const raw = platformIp || forwarded || realIp || "local";
+  return raw.replace(/[\r\n\s]/g, "").slice(0, SECURITY_LIMITS.maxIpHeaderLength) || "local";
 }
 
+/**
+ * Parses JSON request bodies within strict byte bounds while stripping
+ * prototype-pollution keys (`__proto__`, `constructor`, `prototype`).
+ */
 export async function readBoundedJson<T>(
   req: NextRequest,
-  maxBytes = 65536
+  maxBytes: number = SECURITY_LIMITS.defaultJsonLimitBytes
 ): Promise<
   { ok: true; data: T } | { ok: false; status: 400 | 413; error: string }
 > {
+  const maxKb = Math.round(maxBytes / SECURITY_LIMITS.bytesPerKilobyte);
   const contentLength = Number(req.headers.get("content-length") || "0");
   if (contentLength > maxBytes) {
     return {
       ok: false,
       status: 413,
-      error: `Request payload exceeds ${Math.round(maxBytes / 1024)} KB limit.`,
+      error: `Request payload exceeds ${maxKb} KB limit.`,
     };
   }
 
@@ -94,13 +113,15 @@ export async function readBoundedJson<T>(
       return {
         ok: false,
         status: 413,
-        error: `Request payload exceeds ${Math.round(maxBytes / 1024)} KB limit.`,
+        error: `Request payload exceeds ${maxKb} KB limit.`,
       };
     }
     if (!rawText.trim()) {
       return { ok: false, status: 400, error: "Empty JSON request body." };
     }
-    const parsed = JSON.parse(rawText) as T;
+    const parsed = JSON.parse(rawText, (key, value) =>
+      UNSAFE_JSON_KEYS.has(key) ? undefined : value
+    ) as T;
     return { ok: true, data: parsed };
   } catch {
     return { ok: false, status: 400, error: "Invalid JSON request body." };
