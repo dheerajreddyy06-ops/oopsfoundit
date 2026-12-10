@@ -2,15 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowRight,
-  Camera,
-  CheckCircle2,
-  Compass,
-  PlusCircle,
-  Search,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { CaseCard } from "@/components/CaseCard";
 import { listPublicReports } from "@/services/data-client";
 import type { ItemReport } from "@/types";
@@ -21,9 +13,9 @@ export default function LandingPage() {
 
   useEffect(() => {
     let active = true;
-    listPublicReports()
+    listPublicReports(24)
       .then((items) => {
-        if (active) setRecentReports(items.slice(0, 3));
+        if (active) setRecentReports(items);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -33,130 +25,178 @@ export default function LandingPage() {
     };
   }, []);
 
-  const steps = [
-    {
-      num: "1",
-      title: "Post in 30 Seconds",
-      desc: "Add a photo and quick note. AI reads colors, brand, and details automatically.",
-      icon: Camera,
-    },
-    {
-      num: "2",
-      title: "AI Finds Matches",
-      desc: "We compare lost and found posts by photo, description, place, and time.",
-      icon: Sparkles,
-    },
-    {
-      num: "3",
-      title: "Verify & Pick Up",
-      desc: "Answer one hidden question from the finder to unlock pickup details safely.",
-      icon: CheckCircle2,
-    },
-  ];
+  const showcaseWithPhoto = recentReports.find((r) => Boolean(r.imageUrl));
+  const recoveredCount = recentReports.filter(
+    (r) => r.status === "recovered"
+  ).length;
+  const visibleRecent = recentReports.slice(0, 3);
 
   return (
-    <div className="space-y-14 pb-12">
-      {/* Simple Editorial Hero */}
-      <section className="border-b border-[#E7E2D8] bg-gradient-to-b from-[#F3EFE6]/70 to-[#FAF8F5] py-14 sm:py-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="max-w-3xl space-y-6">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#D97706]/30 bg-white px-3.5 py-1 text-xs font-medium text-[#B45309]">
-              <Sparkles className="h-3.5 w-3.5 text-[#D97706]" />
-              <span>AI Lost &amp; Found Assistant</span>
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-12 space-y-12">
+      {/* Asymmetrical Editorial Hero (matching home_reclaim) */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+        <div className="lg:col-span-7 flex flex-col gap-6">
+          <div className="flex flex-col gap-4">
+            <span className="text-xs font-medium uppercase tracking-wider text-[#7D3926]">
+              AI-assisted lost &amp; found
             </span>
-
-            <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-tight text-[#0F172A] leading-[1.1]">
-              Lost something? Found something? Let AI reconnect you safely.
+            <h1 className="font-serif text-[32px] sm:text-[40px] lg:text-[44px] font-medium tracking-tight text-[#1F1E1B] leading-[1.12] text-balance">
+              Lost things, quietly found.
             </h1>
-
-            <p className="text-base sm:text-lg text-[#475569] leading-relaxed max-w-2xl">
-              Post what you lost or found in seconds. Our AI compares photos and
-              details to find matches, then uses a quick private question to make
-              sure items go back to their real owner.
+            <p className="text-base text-[#5C5850] leading-relaxed max-w-prose">
+              Losing something personal is stressful enough. Reclaim privately
+              compares your description with items turned in across your
+              community, verifies ownership without exposing private clues, and
+              arranges a safe handover.
             </p>
+          </div>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              <Link
-                href="/report/lost"
-                className="inline-flex items-center gap-2 rounded-lg bg-[#D97706] px-5 py-3 text-sm font-semibold text-white shadow-xs hover:bg-[#B45309] transition-colors"
-              >
-                <Search className="h-4 w-4" />
-                <span>I Lost Something</span>
-              </Link>
-              <Link
-                href="/report/found"
-                className="inline-flex items-center gap-2 rounded-lg bg-[#0F172A] px-5 py-3 text-sm font-semibold text-white shadow-xs hover:bg-[#1E293B] transition-colors"
-              >
-                <PlusCircle className="h-4 w-4" />
-                <span>I Found Something</span>
-              </Link>
-              <Link
-                href="/explore"
-                className="inline-flex items-center gap-2 rounded-lg border border-[#E7E2D8] bg-white px-5 py-3 text-sm font-semibold text-[#0F172A] hover:bg-[#F3EFE6] transition-colors"
-              >
-                <Compass className="h-4 w-4 text-[#475569]" />
-                <span>Browse Found Items</span>
-              </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/report/lost"
+              className="inline-flex items-center justify-center min-h-[44px] px-6 py-2.5 rounded-[6px] bg-[#2D4A3E] text-sm font-medium text-white hover:bg-[#1E332A] transition-colors"
+            >
+              Report lost item
+            </Link>
+            <Link
+              href="/report/found"
+              className="inline-flex items-center justify-center min-h-[44px] px-6 py-2.5 rounded-[6px] bg-white text-[#1F1E1B] border border-[#E4DFD3] text-sm font-medium hover:bg-[#F5F1E8] transition-colors"
+            >
+              Report found item
+            </Link>
+            <Link
+              href="/explore"
+              className="inline-flex items-center gap-1 min-h-[44px] px-2 text-sm font-medium text-[#7D3926] hover:underline"
+            >
+              <span>Browse items</span>
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+
+          {/* Editorial Three-Step Summary */}
+          <div className="pt-6 mt-2 border-t border-[#E4DFD3] grid grid-cols-1 sm:grid-cols-3 gap-6">
+            <div className="flex flex-col gap-1">
+              <span className="text-[13px] font-medium text-[#1F1E1B]">
+                Describe privately
+              </span>
+              <p className="text-sm text-[#5C5850] leading-relaxed">
+                Share a photo or brief note — secret verification clues stay
+                hidden.
+              </p>
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-[13px] font-medium text-[#1F1E1B]">
+                Quiet matching
+              </span>
+              <p className="text-sm text-[#5C5850] leading-relaxed">
+                Gemini compares visual traits, descriptions, place, and timing.
+              </p>
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-[13px] font-medium text-[#1F1E1B]">
+                Verified handover
+              </span>
+              <p className="text-sm text-[#5C5850] leading-relaxed">
+                Answer the finder&apos;s security check and unlock pickup
+                instructions.
+              </p>
             </div>
           </div>
         </div>
-      </section>
 
-      {/* 3 Simple Steps */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <h2 className="font-serif text-3xl font-semibold text-[#0F172A]">
-            How it works
-          </h2>
-          <Link
-            href="/auth"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#B45309] hover:text-[#0F172A] transition-colors"
-          >
-            <span>Try instant Demo Mode</span>
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {steps.map((step) => {
-            const Icon = step.icon;
-            return (
-              <div
-                key={step.num}
-                className="rounded-xl border border-[#E7E2D8] bg-white p-6 space-y-3 shadow-xs"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-bold text-[#D97706]">
-                    STEP {step.num}
-                  </span>
-                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F3EFE6] text-[#0F172A]">
-                    <Icon className="h-4 w-4" />
-                  </span>
+        {/* Right Editorial Showcase Frame */}
+        <div className="lg:col-span-5">
+          <figure className="bg-[#F5F1E8] border border-[#E4DFD3] rounded-[10px] p-4 flex flex-col gap-3">
+            {showcaseWithPhoto?.imageUrl ? (
+              <img
+                src={showcaseWithPhoto.imageUrl}
+                alt={showcaseWithPhoto.title}
+                className="w-full h-80 sm:h-96 object-cover rounded-[6px] border border-[#E4DFD3] bg-white"
+              />
+            ) : (
+              <div className="w-full h-80 sm:h-96 rounded-[6px] border border-[#E4DFD3] bg-[#EDE7DC]/70 flex flex-col items-center justify-center p-8 text-center gap-4">
+                <svg
+                  className="w-28 h-28 text-[#2D4A3E]"
+                  viewBox="0 0 120 120"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <circle
+                    cx="60"
+                    cy="60"
+                    r="46"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeDasharray="4 4"
+                  />
+                  <rect
+                    x="36"
+                    y="40"
+                    width="48"
+                    height="36"
+                    rx="6"
+                    fill="#FAF8F4"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  />
+                  <circle
+                    cx="60"
+                    cy="58"
+                    r="9"
+                    stroke="#B85D43"
+                    strokeWidth="2"
+                  />
+                  <path
+                    d="M46 40l4-6h20l4 6"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <div className="space-y-1 max-w-xs">
+                  <p className="font-serif text-lg font-medium text-[#1F1E1B]">
+                    Community recovery ledger
+                  </p>
+                  <p className="text-xs text-[#5C5850]">
+                    Upload a photograph when reporting to let Gemini spot colors,
+                    brands, and subtle marks automatically.
+                  </p>
                 </div>
-                <h3 className="font-serif text-xl font-semibold text-[#0F172A]">
-                  {step.title}
-                </h3>
-                <p className="text-sm text-[#475569] leading-relaxed">
-                  {step.desc}
-                </p>
               </div>
-            );
-          })}
+            )}
+            <figcaption className="flex items-center justify-between gap-2 pt-1 text-xs">
+              <span className="text-[#5C5850] truncate">
+                {showcaseWithPhoto
+                  ? `Latest photo · ${showcaseWithPhoto.title}`
+                  : "Private verification · Human-confirmed handover"}
+              </span>
+              <span className="font-mono text-[#2D4A3E] font-medium tabular-nums shrink-0">
+                {recoveredCount > 0
+                  ? `${recoveredCount} reunited`
+                  : `${recentReports.length} active`}
+              </span>
+            </figcaption>
+          </figure>
         </div>
       </section>
 
-      {/* Recent Items */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="mb-6 flex items-center justify-between gap-4">
-          <h2 className="font-serif text-3xl font-semibold text-[#0F172A]">
-            Recently Posted Items
-          </h2>
+      {/* Recently Logged Items */}
+      <section className="space-y-5 pt-2 border-t border-[#E4DFD3]">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-0.5">
+            <h2 className="font-serif text-2xl font-medium text-[#1F1E1B]">
+              Recently logged items
+            </h2>
+            <p className="text-sm text-[#5C5850]">
+              Spot your belonging? Start a private verification check directly.
+            </p>
+          </div>
           <Link
             href="/explore"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E7E2D8] bg-white px-3.5 py-2 text-sm font-medium text-[#0F172A] hover:bg-[#F3EFE6] transition-colors"
+            className="inline-flex items-center gap-1.5 min-h-[44px] rounded-[6px] border border-[#E4DFD3] bg-white px-4 text-sm font-medium text-[#1F1E1B] hover:bg-[#F5F1E8] transition-colors"
           >
-            <span>See All</span>
-            <ArrowRight className="h-4 w-4" />
+            <span>View all items</span>
+            <ArrowRight className="h-4 w-4 text-[#5C5850]" />
           </Link>
         </div>
 
@@ -165,36 +205,37 @@ export default function LandingPage() {
             {[1, 2, 3].map((n) => (
               <div
                 key={n}
-                className="h-80 rounded-xl border border-[#E7E2D8] bg-white animate-pulse"
+                className="h-80 rounded-[10px] border border-[#E4DFD3] bg-white animate-pulse"
               />
             ))}
           </div>
-        ) : recentReports.length === 0 ? (
-          <div className="rounded-xl border border-[#E7E2D8] bg-white p-10 text-center space-y-3">
-            <p className="font-serif text-xl text-[#0F172A]">
-              No items posted yet.
+        ) : visibleRecent.length === 0 ? (
+          <div className="rounded-[10px] border border-[#E4DFD3] bg-white p-10 text-center space-y-3">
+            <p className="font-serif text-xl font-medium text-[#1F1E1B]">
+              No items logged yet.
             </p>
-            <p className="text-sm text-[#475569] max-w-md mx-auto">
-              Post a lost or found item in 30 seconds, or open Demo Mode to try it with sample data.
+            <p className="text-sm text-[#5C5850] max-w-md mx-auto">
+              Log a lost or found item in 30 seconds, or open Demo mode to try
+              matching immediately.
             </p>
             <div className="pt-2 flex flex-wrap justify-center gap-3">
               <Link
                 href="/report/lost"
-                className="rounded-lg bg-[#D97706] px-4 py-2 text-sm font-semibold text-white"
+                className="inline-flex items-center min-h-[44px] rounded-[6px] bg-[#2D4A3E] px-5 text-sm font-medium text-white hover:bg-[#1E332A]"
               >
-                I Lost Something
+                Report lost item
               </Link>
               <Link
-                href="/report/found"
-                className="rounded-lg bg-[#0F172A] px-4 py-2 text-sm font-semibold text-white"
+                href="/auth"
+                className="inline-flex items-center min-h-[44px] rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] px-5 text-sm font-medium text-[#1F1E1B] hover:bg-[#EDE7DC]"
               >
-                I Found Something
+                Try demo workspace
               </Link>
             </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {recentReports.map((report) => (
+            {visibleRecent.map((report) => (
               <CaseCard key={report.id} report={report} />
             ))}
           </div>

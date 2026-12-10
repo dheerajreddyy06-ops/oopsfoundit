@@ -24,7 +24,9 @@ export function SampleCaseSeeder({ onSeeded }: SampleCaseSeederProps) {
 
     try {
       const now = new Date();
-      const twoHoursAgo = new Date(now.getTime() - 2 * 60 * 60 * 1000).toISOString();
+      const twoHoursAgo = new Date(
+        now.getTime() - 2 * 60 * 60 * 1000
+      ).toISOString();
 
       await createReportAndRunMatching(session, {
         type: "found",
@@ -60,7 +62,7 @@ export function SampleCaseSeeder({ onSeeded }: SampleCaseSeederProps) {
 
       await onSeeded();
       setMessage(
-        "Sample found casefile added using real persistence and matching rules."
+        "Sample found item added using real persistence and matching rules."
       );
     } catch (err) {
       setMessage(
@@ -72,30 +74,30 @@ export function SampleCaseSeeder({ onSeeded }: SampleCaseSeederProps) {
   }
 
   return (
-    <div className="rounded-xl border border-[#E7E2D8] bg-[#F3EFE6]/70 p-4 space-y-2.5">
-      <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
-        <Database className="h-4 w-4 text-[#D97706]" />
-        <span>Demo Controls (Sample Casefile)</span>
+    <div className="rounded-[10px] border border-[#E4DFD3] bg-[#F5F1E8] p-5 space-y-2.5">
+      <div className="flex items-center gap-2 text-sm font-semibold text-[#1F1E1B]">
+        <Database className="h-4 w-4 text-[#2D4A3E]" />
+        <span>Demo controls · Sample item</span>
       </div>
-      <p className="text-xs text-[#475569]">
-        Add a realistic sample found report (Navy Waxed Canvas Rucksack) under your current account to test search and matching.
+      <p className="text-xs text-[#5C5850] leading-relaxed">
+        Add a realistic sample found report (Navy Waxed Canvas Rucksack) under your current account to test matching.
       </p>
       <button
         type="button"
         disabled={loading}
         onClick={() => void handleSeed()}
-        className="w-full inline-flex items-center justify-center gap-2 rounded-lg border border-[#D97706] bg-white px-3 py-2 text-xs font-semibold text-[#B45309] hover:bg-[#FEF3C7]/40 transition-colors cursor-pointer disabled:opacity-60"
+        className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-[6px] border border-[#E4DFD3] bg-white px-4 text-xs font-medium text-[#1F1E1B] hover:bg-[#EDE7DC] transition-colors cursor-pointer disabled:opacity-60"
       >
         {loading ? (
           <>
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            <span>Creating Sample Case...</span>
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2D4A3E]" />
+            <span>Adding sample item...</span>
           </>
         ) : (
-          <span>Load Sample Found Case</span>
+          <span>Load sample found case</span>
         )}
       </button>
-      {message && <p className="text-[11px] text-[#059669]">{message}</p>}
+      {message && <p className="text-[11px] text-[#2D6A4F]">{message}</p>}
     </div>
   );
 }

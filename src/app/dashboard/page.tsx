@@ -7,11 +7,15 @@ import {
   ArrowRight,
   Bell,
   CheckCheck,
+  CheckCircle2,
+  Clock,
   FileText,
+  GitCompareArrows,
   Loader2,
-  PlusCircle,
+  Plus,
   Search,
   Sparkles,
+  Tag,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { CaseCard } from "@/components/CaseCard";
@@ -30,53 +34,61 @@ function getFriendlyStatus(match: MatchRecord, isFinder: boolean) {
   if (match.status === "recovered") {
     return {
       label: "Returned",
-      cls: "bg-[#ECFDF5] text-[#059669] border-[#059669]/30",
-      cta: "View Summary",
+      cls: "bg-[#E6F0EA] text-[#1B4332]",
+      icon: CheckCircle2,
+      cta: "View summary",
     };
   }
   if (match.status === "verified") {
     return {
-      label: "Pickup Ready",
-      cls: "bg-[#ECFDF5] text-[#059669] border-[#059669]/30",
-      cta: "View Pickup & Mark Returned",
+      label: "Verified match",
+      cls: "bg-[#E6F0EA] text-[#1B4332]",
+      icon: CheckCircle2,
+      cta: "Coordinate pickup",
     };
   }
   if (match.status === "verification_submitted") {
     return isFinder
       ? {
-          label: "Action Needed: Review Answer",
-          cls: "bg-[#FEF3C7] text-[#B45309] border-[#D97706]/40",
-          cta: "Review & Confirm Owner",
+          label: "Review answers",
+          cls: "bg-[#FDF3D7] text-[#6B4700]",
+          icon: Clock,
+          cta: "Review & confirm",
         }
       : {
-          label: "Waiting for Finder",
-          cls: "bg-[#FAF8F5] text-[#475569] border-[#E7E2D8]",
-          cta: "Check Status",
+          label: "Waiting for finder",
+          cls: "bg-[#EDE7DC] text-[#5C5850]",
+          icon: Clock,
+          cta: "Inspect status",
         };
   }
   if (match.status === "rejected") {
     return isFinder
       ? {
           label: "Declined",
-          cls: "bg-[#FEF2F2] text-[#DC2626] border-[#DC2626]/30",
-          cta: "View Details",
+          cls: "bg-[#FAE8E4] text-[#7A281C]",
+          icon: null,
+          cta: "Inspect details",
         }
       : {
-          label: "Try Answering Again",
-          cls: "bg-[#FEF3C7] text-[#B45309] border-[#D97706]/40",
-          cta: "Answer Question",
+          label: "Try again",
+          cls: "bg-[#FDF3D7] text-[#6B4700]",
+          icon: Clock,
+          cta: "Answer prompt",
         };
   }
   return isFinder
     ? {
-        label: "Waiting for Owner Answer",
-        cls: "bg-[#FAF8F5] text-[#475569] border-[#E7E2D8]",
-        cta: "View Match",
+        label: "Awaiting owner",
+        cls: "bg-[#EDE7DC] text-[#5C5850]",
+        icon: Clock,
+        cta: "Inspect match",
       }
     : {
-        label: "Action Needed: Verify Ownership",
-        cls: "bg-[#FEF3C7] text-[#B45309] border-[#D97706]/40",
-        cta: "Answer Security Question",
+        label: "Potential match",
+        cls: "bg-[#FDF3D7] text-[#6B4700]",
+        icon: Clock,
+        cta: "Verify ownership",
       };
 }
 
@@ -159,6 +171,19 @@ function DashboardContent() {
     [notifications]
   );
 
+  const highConfidenceCount = useMemo(
+    () => matches.filter((m) => m.confidenceScore >= 0.75).length,
+    [matches]
+  );
+
+  const verifiedOrRecoveredCount = useMemo(
+    () =>
+      matches.filter(
+        (m) => m.status === "verified" || m.status === "recovered"
+      ).length,
+    [matches]
+  );
+
   async function handleMarkAllRead() {
     const session = getCallerSession();
     if (!session || unreadNotifs.length === 0) return;
@@ -180,7 +205,7 @@ function DashboardContent() {
       await loadData();
       if (found.length > 0) {
         selectTab("matches");
-        setScanNotice(`Found ${found.length} match(es) for ${report.title}!`);
+        setScanNotice(`Found ${found.length} match(es) for ${report.title}.`);
       } else {
         setScanNotice(
           `No new matches found for "${report.title}" yet. Check again later or browse community items.`
@@ -195,8 +220,8 @@ function DashboardContent() {
 
   if (authLoading) {
     return (
-      <div className="max-w-7xl mx-auto px-4 py-16 flex items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-[#D97706]" />
+      <div className="max-w-6xl mx-auto px-4 py-16 flex items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-[#2D4A3E]" />
       </div>
     );
   }
@@ -204,67 +229,127 @@ function DashboardContent() {
   if (!user) {
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
-        <h1 className="font-serif text-3xl font-semibold text-[#0F172A]">
-          Sign in to see your activity
+        <h1 className="font-serif text-3xl font-medium text-[#1F1E1B]">
+          Sign in to view your dashboard
         </h1>
-        <p className="text-sm text-[#475569]">
-          Track your lost and found posts, answer security questions, and view pickup details.
+        <p className="text-sm text-[#5C5850]">
+          Track your lost and found reports, inspect AI matches, and coordinate
+          verified returns.
         </p>
         <Link
           href="/auth"
-          className="inline-flex rounded-lg bg-[#0F172A] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1E293B]"
+          className="inline-flex items-center justify-center min-h-[44px] rounded-[6px] bg-[#2D4A3E] px-5 text-sm font-medium text-white hover:bg-[#1E332A]"
         >
-          Sign In or Try Demo
+          Sign in or try demo
         </Link>
       </div>
     );
   }
 
-  return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <span className="text-xs font-medium text-[#B45309]">
-            Signed in as {user.displayName}
-          </span>
-          <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#0F172A] mt-0.5">
-            My Activity
-          </h1>
-        </div>
+  const firstName = user.displayName.split(" ")[0] || user.displayName;
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/report/lost"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97706] px-4 py-2 text-xs font-semibold text-white hover:bg-[#B45309]"
-          >
-            <Search className="h-3.5 w-3.5" />
-            <span>I Lost Something</span>
-          </Link>
+  return (
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+      {/* Welcome Heading & Primary Action (matching dashboard/code.html) */}
+      <section className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="font-serif text-[30px] lg:text-[38px] font-medium tracking-tight text-[#1F1E1B]">
+            Welcome back, {firstName}
+          </h1>
+          <p className="text-sm text-[#5C5850] max-w-prose">
+            Track active reports, inspect AI-assisted matches, and coordinate
+            verified item returns.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Link
             href="/report/found"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F172A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E293B]"
+            className="inline-flex items-center justify-center min-h-[44px] rounded-[6px] border border-[#E4DFD3] bg-white px-4 text-sm font-medium text-[#1F1E1B] hover:bg-[#F5F1E8] transition-colors"
           >
-            <PlusCircle className="h-3.5 w-3.5" />
-            <span>I Found Something</span>
+            Report found item
+          </Link>
+          <Link
+            href="/report/lost"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-[6px] bg-[#2D4A3E] px-4 text-sm font-medium text-white hover:bg-[#1E332A] transition-colors"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Report lost item</span>
           </Link>
         </div>
-      </div>
+      </section>
+
+      {/* Summary Cards */}
+      <section
+        aria-label="Account summary"
+        className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-stretch"
+      >
+        <article className="rounded-[8px] border border-[#E4DFD3] bg-white p-5 flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[13px] font-medium text-[#5C5850]">
+              My posts
+            </span>
+            <Search className="h-4 w-4 text-[#78736A]" />
+          </div>
+          <div className="flex items-baseline gap-2.5">
+            <span className="font-serif text-[34px] leading-none font-medium text-[#1F1E1B] tabular-nums">
+              {myReports.length}
+            </span>
+            <span className="text-xs text-[#5C5850] tabular-nums">
+              {myReports.filter((r) => r.status === "active").length} active
+            </span>
+          </div>
+        </article>
+
+        <article className="rounded-[8px] border border-[#E4DFD3] bg-white p-5 flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[13px] font-medium text-[#5C5850]">
+              Potential matches
+            </span>
+            <GitCompareArrows className="h-4 w-4 text-[#B85D43]" />
+          </div>
+          <div className="flex items-baseline gap-2.5">
+            <span className="font-serif text-[34px] leading-none font-medium text-[#1F1E1B] tabular-nums">
+              {matches.length}
+            </span>
+            <span className="text-xs text-[#7D3926] tabular-nums">
+              {highConfidenceCount} high-confidence
+            </span>
+          </div>
+        </article>
+
+        <article className="rounded-[8px] border border-[#E4DFD3] bg-white p-5 flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[13px] font-medium text-[#5C5850]">
+              Verified &amp; returned
+            </span>
+            <CheckCircle2 className="h-4 w-4 text-[#2D6A4F]" />
+          </div>
+          <div className="flex items-baseline gap-2.5">
+            <span className="font-serif text-[34px] leading-none font-medium text-[#1F1E1B] tabular-nums">
+              {verifiedOrRecoveredCount}
+            </span>
+            <span className="text-xs text-[#5C5850]">
+              Human-confirmed cases
+            </span>
+          </div>
+        </article>
+      </section>
 
       {error && (
-        <div className="rounded-xl border border-[#DC2626]/30 bg-[#FEF2F2] p-4 text-sm text-[#DC2626]">
+        <div className="rounded-[6px] border border-[#A63D2D]/30 bg-[#FAE8E4] p-4 text-sm text-[#7A281C]">
           {error}
         </div>
       )}
       {scanNotice && (
-        <div className="rounded-xl border border-[#D97706]/30 bg-[#FEF3C7]/60 p-4 text-sm text-[#0F172A]">
+        <div className="rounded-[6px] border border-[#E4DFD3] bg-[#FDF3D7] p-4 text-sm text-[#6B4700]">
           {scanNotice}
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-8 space-y-5">
-          {/* 3 Simple Tabs */}
-          <div className="flex flex-wrap gap-1.5 border-b border-[#E7E2D8] pb-3">
+          {/* Clean Tabs */}
+          <div className="flex flex-wrap gap-2 border-b border-[#E4DFD3] pb-3">
             {[
               {
                 id: "matches" as const,
@@ -274,7 +359,7 @@ function DashboardContent() {
               },
               {
                 id: "reports" as const,
-                label: "My Posts",
+                label: "My posts",
                 count: myReports.length,
                 icon: FileText,
               },
@@ -292,19 +377,19 @@ function DashboardContent() {
                   key={item.id}
                   type="button"
                   onClick={() => selectTab(item.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-2 min-h-[44px] rounded-[6px] px-4 text-xs font-medium transition-colors cursor-pointer ${
                     active
-                      ? "bg-[#0F172A] text-white"
-                      : "bg-white border border-[#E7E2D8] text-[#475569] hover:text-[#0F172A]"
+                      ? "bg-[#2D4A3E] text-white"
+                      : "bg-white border border-[#E4DFD3] text-[#5C5850] hover:bg-[#F5F1E8] hover:text-[#1F1E1B]"
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
                   <span>{item.label}</span>
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-mono ${
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-mono tabular-nums ${
                       active
-                        ? "bg-[#D97706] text-white"
-                        : "bg-[#F3EFE6] text-[#0F172A]"
+                        ? "bg-white/20 text-white"
+                        : "bg-[#F5F1E8] text-[#1F1E1B]"
                     }`}
                   >
                     {item.count}
@@ -319,25 +404,25 @@ function DashboardContent() {
               {[1, 2].map((n) => (
                 <div
                   key={n}
-                  className="h-48 rounded-xl border border-[#E7E2D8] bg-white animate-pulse"
+                  className="h-44 rounded-[10px] border border-[#E4DFD3] bg-white animate-pulse"
                 />
               ))}
             </div>
           ) : tab === "matches" ? (
             matches.length === 0 ? (
-              <div className="rounded-xl border border-[#E7E2D8] bg-white p-10 text-center space-y-3">
-                <p className="font-serif text-xl text-[#0F172A]">
+              <div className="rounded-[10px] border border-[#E4DFD3] bg-white p-10 text-center space-y-3">
+                <p className="font-serif text-xl font-medium text-[#1F1E1B]">
                   No matches yet
                 </p>
-                <p className="text-sm text-[#475569] max-w-md mx-auto">
-                  Post a lost or found item, or browse existing items and click{" "}
-                  <strong>This Is Mine</strong>.
+                <p className="text-sm text-[#5C5850] max-w-md mx-auto">
+                  Report a lost or found item, or browse existing items and
+                  select <strong>This is mine</strong>.
                 </p>
                 <Link
                   href="/explore"
-                  className="inline-flex rounded-lg bg-[#D97706] px-4 py-2 text-xs font-semibold text-white"
+                  className="inline-flex items-center min-h-[44px] rounded-[6px] bg-[#2D4A3E] px-5 text-xs font-medium text-white hover:bg-[#1E332A]"
                 >
-                  Browse Items
+                  Browse items
                 </Link>
               </div>
             ) : (
@@ -347,48 +432,72 @@ function DashboardContent() {
                   const found = reportById.get(match.foundReportId);
                   const isFinder = match.foundOwnerId === user.uid;
                   const statusInfo = getFriendlyStatus(match, isFinder);
+                  const StatusIcon = statusInfo.icon;
+                  const pct = Math.round(match.confidenceScore * 100);
+                  const thumbUrl = found?.imageUrl || lost?.imageUrl || null;
+                  const title =
+                    found?.title || lost?.title || "Matched item";
 
                   return (
                     <article
                       key={match.id}
-                      className="rounded-xl border border-[#E7E2D8] bg-white p-5 space-y-4 shadow-xs"
+                      className="rounded-[10px] border border-[#E4DFD3] bg-white p-5 space-y-4"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7E2D8] pb-3">
-                        <span className="text-xs font-semibold text-[#475569]">
-                          {isFinder
-                            ? "You found this item"
-                            : "You are claiming this item"}
-                        </span>
-                        <span
-                          className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${statusInfo.cls}`}
-                        >
-                          {statusInfo.label}
-                        </span>
-                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                        <div className="md:col-span-4">
+                          {thumbUrl ? (
+                            <img
+                              src={thumbUrl}
+                              alt={title}
+                              loading="lazy"
+                              decoding="async"
+                              className="w-full h-36 object-cover rounded-[6px] border border-[#E4DFD3]"
+                            />
+                          ) : (
+                            <div className="w-full h-36 rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] flex flex-col items-center justify-center text-[#78736A] gap-1">
+                              <Tag className="h-5 w-5 opacity-70" />
+                              <span className="text-[11px] font-mono">
+                                {match.casePairCode}
+                              </span>
+                            </div>
+                          )}
+                        </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] p-3">
-                          <span className="text-[10px] font-mono font-bold uppercase text-[#D97706]">
-                            LOST POST
-                          </span>
-                          <p className="font-serif font-semibold text-[#0F172A] mt-0.5">
-                            {lost?.title || "Lost Item"}
-                          </p>
-                          <p className="text-xs text-[#475569] mt-0.5">
-                            {lost?.locationArea}
+                        <div className="md:col-span-5 space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium tabular-nums ${statusInfo.cls}`}
+                            >
+                              {StatusIcon && (
+                                <StatusIcon className="h-3.5 w-3.5" />
+                              )}
+                              <span>{statusInfo.label}</span>
+                            </span>
+                            <span className="font-mono text-xs text-[#78736A] tabular-nums">
+                              {pct}% · {match.casePairCode}
+                            </span>
+                          </div>
+
+                          <h3 className="font-serif text-xl font-medium text-[#1F1E1B]">
+                            {title}
+                          </h3>
+                          <p className="text-xs text-[#5C5850]">
+                            {isFinder
+                              ? "You logged the found item"
+                              : "You are claiming this item"}{" "}
+                            ·{" "}
+                            {found?.locationArea || lost?.locationArea || ""}
                           </p>
                         </div>
 
-                        <div className="rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] p-3">
-                          <span className="text-[10px] font-mono font-bold uppercase text-[#0F172A]">
-                            FOUND POST
-                          </span>
-                          <p className="font-serif font-semibold text-[#0F172A] mt-0.5">
-                            {found?.title || "Found Item"}
-                          </p>
-                          <p className="text-xs text-[#475569] mt-0.5">
-                            {found?.locationArea}
-                          </p>
+                        <div className="md:col-span-3 flex md:justify-end">
+                          <Link
+                            href={`/matches/${match.id}`}
+                            className="w-full md:w-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-[6px] bg-[#2D4A3E] px-4 text-xs font-medium text-white hover:bg-[#1E332A] transition-colors"
+                          >
+                            <span>{statusInfo.cta}</span>
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </Link>
                         </div>
                       </div>
 
@@ -398,16 +507,6 @@ function DashboardContent() {
                         matchingMode={match.matchingMode}
                         explanation={match.explanation}
                       />
-
-                      <div className="flex justify-end pt-1">
-                        <Link
-                          href={`/matches/${match.id}`}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97706] px-4 py-2 text-xs font-semibold text-white hover:bg-[#B45309] transition-colors"
-                        >
-                          <span>{statusInfo.cta}</span>
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </Link>
-                      </div>
                     </article>
                   );
                 })}
@@ -415,22 +514,22 @@ function DashboardContent() {
             )
           ) : tab === "reports" ? (
             myReports.length === 0 ? (
-              <div className="rounded-xl border border-[#E7E2D8] bg-white p-10 text-center space-y-3">
-                <p className="font-serif text-xl text-[#0F172A]">
+              <div className="rounded-[10px] border border-[#E4DFD3] bg-white p-10 text-center space-y-3">
+                <p className="font-serif text-xl font-medium text-[#1F1E1B]">
                   You haven&apos;t posted any items yet.
                 </p>
-                <div className="flex justify-center gap-3 pt-1">
+                <div className="flex flex-wrap justify-center gap-3 pt-1">
                   <Link
                     href="/report/lost"
-                    className="rounded-lg bg-[#D97706] px-4 py-2 text-xs font-semibold text-white"
+                    className="inline-flex items-center min-h-[44px] rounded-[6px] bg-[#2D4A3E] px-4 text-xs font-medium text-white hover:bg-[#1E332A]"
                   >
-                    I Lost Something
+                    Report lost item
                   </Link>
                   <Link
                     href="/report/found"
-                    className="rounded-lg bg-[#0F172A] px-4 py-2 text-xs font-semibold text-white"
+                    className="inline-flex items-center min-h-[44px] rounded-[6px] border border-[#E4DFD3] bg-white px-4 text-xs font-medium text-[#1F1E1B] hover:bg-[#F5F1E8]"
                   >
-                    I Found Something
+                    Report found item
                   </Link>
                 </div>
               </div>
@@ -446,17 +545,17 @@ function DashboardContent() {
                           type="button"
                           disabled={scanningReportId === r.id}
                           onClick={() => void handleRescanReport(r)}
-                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#F3EFE6] cursor-pointer disabled:opacity-60"
+                          className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] px-3 text-xs font-medium text-[#1F1E1B] hover:bg-[#EDE7DC] cursor-pointer disabled:opacity-60"
                         >
                           {scanningReportId === r.id ? (
                             <>
-                              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#D97706]" />
-                              <span>Checking for Matches...</span>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2D4A3E]" />
+                              <span>Checking for matches...</span>
                             </>
                           ) : (
                             <>
-                              <Sparkles className="h-3.5 w-3.5 text-[#D97706]" />
-                              <span>Check for Matches</span>
+                              <Sparkles className="h-3.5 w-3.5 text-[#2D4A3E]" />
+                              <span>Check for matches</span>
                             </>
                           )}
                         </button>
@@ -467,16 +566,16 @@ function DashboardContent() {
               </div>
             )
           ) : (
-            <div className="rounded-xl border border-[#E7E2D8] bg-white p-5 space-y-4">
+            <div className="rounded-[10px] border border-[#E4DFD3] bg-white p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-serif text-xl font-semibold text-[#0F172A]">
+                <h2 className="font-serif text-xl font-medium text-[#1F1E1B]">
                   Alerts
                 </h2>
                 {unreadNotifs.length > 0 && (
                   <button
                     type="button"
                     onClick={() => void handleMarkAllRead()}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#B45309] hover:text-[#0F172A] cursor-pointer"
+                    className="inline-flex items-center gap-1 min-h-[36px] text-xs font-medium text-[#7D3926] hover:underline cursor-pointer"
                   >
                     <CheckCheck className="h-3.5 w-3.5" />
                     <span>Mark all read</span>
@@ -485,33 +584,33 @@ function DashboardContent() {
               </div>
 
               {notifications.length === 0 ? (
-                <p className="text-sm text-[#475569] py-6 text-center">
+                <p className="text-sm text-[#5C5850] py-6 text-center">
                   No alerts yet.
                 </p>
               ) : (
-                <div className="divide-y divide-[#E7E2D8]">
+                <div className="divide-y divide-[#E4DFD3]">
                   {notifications.map((n) => (
                     <div
                       key={n.id}
-                      className={`py-3 flex items-start justify-between gap-3 ${
+                      className={`py-3.5 flex items-start justify-between gap-3 ${
                         n.read ? "opacity-75" : ""
                       }`}
                     >
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-2">
                           {!n.read && (
-                            <span className="h-2 w-2 rounded-full bg-[#D97706]" />
+                            <span className="h-2 w-2 rounded-full bg-[#B85D43] shrink-0" />
                           )}
-                          <p className="text-sm font-semibold text-[#0F172A]">
+                          <p className="text-sm font-medium text-[#1F1E1B]">
                             {n.title}
                           </p>
                         </div>
-                        <p className="text-xs text-[#475569]">{n.body}</p>
+                        <p className="text-xs text-[#5C5850]">{n.body}</p>
                       </div>
                       {n.relatedMatchId && (
                         <Link
                           href={`/matches/${n.relatedMatchId}`}
-                          className="shrink-0 rounded-md border border-[#E7E2D8] bg-[#FAF8F5] px-2.5 py-1 text-xs font-semibold text-[#0F172A] hover:bg-[#F3EFE6]"
+                          className="shrink-0 inline-flex items-center min-h-[36px] rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] px-3 text-xs font-medium text-[#1F1E1B] hover:bg-[#EDE7DC]"
                         >
                           Open
                         </Link>
@@ -527,56 +626,54 @@ function DashboardContent() {
         {/* Right Sidebar */}
         <aside className="lg:col-span-4 space-y-5">
           {tab !== "notifications" && (
-            <div className="rounded-xl border border-[#E7E2D8] bg-white p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="font-serif text-lg font-semibold text-[#0F172A]">
-                  Recent Alerts
+            <div className="rounded-[10px] border border-[#E4DFD3] bg-white overflow-hidden">
+              <div className="px-5 py-4 border-b border-[#E4DFD3] flex items-center justify-between">
+                <h2 className="font-serif text-lg font-medium text-[#1F1E1B]">
+                  Recent activity
                 </h2>
                 {unreadNotifs.length > 0 && (
                   <button
                     type="button"
                     onClick={() => void handleMarkAllRead()}
-                    className="text-[11px] font-semibold text-[#B45309] cursor-pointer"
+                    className="text-xs font-medium text-[#7D3926] hover:underline cursor-pointer"
                   >
                     Clear unread
                   </button>
                 )}
               </div>
+
               {notifications.length === 0 ? (
-                <p className="text-xs text-[#475569]">No alerts yet.</p>
+                <p className="p-5 text-xs text-[#5C5850]">No activity yet.</p>
               ) : (
-                <div className="space-y-2.5">
-                  {notifications.slice(0, 3).map((n) => (
-                    <div
-                      key={n.id}
-                      className="rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] p-3 space-y-1"
-                    >
-                      <div className="flex items-center gap-1.5">
+                <div className="divide-y divide-[#E4DFD3]">
+                  {notifications.slice(0, 4).map((n) => (
+                    <div key={n.id} className="p-4 space-y-1">
+                      <div className="flex items-center gap-2">
                         {!n.read && (
-                          <span className="h-2 w-2 rounded-full bg-[#D97706] shrink-0" />
+                          <span className="h-2 w-2 rounded-full bg-[#B85D43] shrink-0" />
                         )}
-                        <p className="text-xs font-semibold text-[#0F172A]">
+                        <p className="text-xs font-medium text-[#1F1E1B]">
                           {n.title}
                         </p>
                       </div>
-                      <p className="text-[11px] text-[#475569] line-clamp-2">
+                      <p className="text-[11px] text-[#5C5850] line-clamp-2">
                         {n.body}
                       </p>
                       {n.relatedMatchId && (
                         <Link
                           href={`/matches/${n.relatedMatchId}`}
-                          className="inline-block text-[11px] font-semibold text-[#B45309] hover:underline"
+                          className="inline-block text-[11px] font-medium text-[#7D3926] hover:underline pt-0.5"
                         >
                           Open →
                         </Link>
                       )}
                     </div>
                   ))}
-                  {notifications.length > 3 && (
+                  {notifications.length > 4 && (
                     <button
                       type="button"
                       onClick={() => selectTab("notifications")}
-                      className="w-full text-center text-xs font-semibold text-[#B45309] hover:underline pt-1 cursor-pointer"
+                      className="w-full py-3 text-center text-xs font-medium text-[#7D3926] hover:bg-[#FAF8F4] cursor-pointer"
                     >
                       View all {notifications.length} alerts →
                     </button>
@@ -597,8 +694,8 @@ export default function DashboardPage() {
   return (
     <Suspense
       fallback={
-        <div className="max-w-7xl mx-auto px-4 py-16 flex items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-[#D97706]" />
+        <div className="max-w-6xl mx-auto px-4 py-16 flex items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-[#2D4A3E]" />
         </div>
       }
     >

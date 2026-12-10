@@ -1,28 +1,39 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #faf8f5;
-  --bg-surface: #ffffff;
-  --bg-parchment: #f3efe6;
-  --text-ink: #0f172a;
-  --text-slate: #475569;
-  --accent-amber: #d97706;
-  --accent-amber-dark: #b45309;
-  --accent-emerald: #059669;
-  --accent-crimson: #dc2626;
-  --border-warm: #e7e2d8;
+  --reclaim-bg: #faf8f4;
+  --reclaim-surface: #ffffff;
+  --reclaim-oat-low: #f5f1e8;
+  --reclaim-oat: #ede7dc;
+  --reclaim-oat-high: #e4ddd0;
+  --reclaim-primary: #2d4a3e;
+  --reclaim-primary-hover: #1e332a;
+  --reclaim-primary-container: #e6efea;
+  --reclaim-secondary: #b85d43;
+  --reclaim-secondary-container: #f7eae6;
+  --reclaim-secondary-ink: #7d3926;
+  --reclaim-ink: #1f1e1b;
+  --reclaim-stone: #5c5850;
+  --reclaim-outline: #78736a;
+  --reclaim-border: #e4dfd3;
+  --reclaim-success: #2d6a4f;
+  --reclaim-success-container: #e6f0ea;
+  --reclaim-warning: #9a6700;
+  --reclaim-warning-container: #fdf3d7;
+  --reclaim-error: #a63d2d;
+  --reclaim-error-container: #fae8e4;
 }
 
 @theme inline {
   --font-serif: var(--font-newsreader), Georgia, serif;
   --font-sans: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), monospace;
+  --font-mono: var(--font-source-code-pro), monospace;
 }
 
 html,
 body {
-  background-color: var(--bg-canvas);
-  color: var(--text-ink);
+  background-color: var(--reclaim-bg);
+  color: var(--reclaim-ink);
   font-family: var(--font-sans);
   overflow-x: hidden;
 }
@@ -31,6 +42,17 @@ h1,
 h2,
 .font-editorial {
   font-family: var(--font-serif);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+a,
+button,
+input,
+select,
+textarea {
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
 }
 
 .tabular-nums {

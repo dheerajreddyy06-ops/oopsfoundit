@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, ShieldCheck, Sparkles, UserCheck } from "lucide-react";
+import { Loader2, Sparkles, UserCheck } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 
 export default function AuthPage() {
@@ -69,70 +69,71 @@ export default function AuthPage() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-      <div className="mb-8 space-y-2">
-        <span className="text-xs font-mono uppercase tracking-wider text-[#B45309]">
-          Account &amp; Demo Access
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-6">
+      <div className="space-y-1.5">
+        <span className="text-xs font-medium uppercase tracking-wider text-[#7D3926]">
+          Account &amp; demo access
         </span>
-        <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#0F172A]">
-          Sign in to manage casefiles &amp; verifications
+        <h1 className="font-serif text-[30px] lg:text-[38px] font-medium tracking-tight text-[#1F1E1B]">
+          Sign in to manage reports &amp; verifications
         </h1>
-        <p className="text-sm text-[#475569]">
+        <p className="text-sm text-[#5C5850]">
           {isFirebaseMode
             ? "Connected to Firebase Authentication (Email/Password & Google Sign-In)."
-            : "Running in Local Sandbox Mode (Firebase web config not set yet). All matching, sealing, and verification gates operate identically."}
+            : "Running in Local Sandbox mode with full matching, encryption, and verification rules active."}
         </p>
       </div>
 
       {user && (
-        <div className="mb-6 rounded-xl border border-[#059669]/30 bg-[#ECFDF5] p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-sm text-[#0F172A]">
-            <UserCheck className="h-4 w-4 text-[#059669]" />
+        <div className="rounded-[8px] border border-[#2D6A4F]/30 bg-[#E6F0EA] p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-sm text-[#1B4332]">
+            <UserCheck className="h-4 w-4 shrink-0" />
             <span>
-              Currently signed in as <strong>{user.displayName}</strong> ({user.email})
+              Currently signed in as <strong>{user.displayName}</strong> (
+              {user.email})
             </span>
           </div>
           <button
             type="button"
             onClick={() => router.push("/dashboard")}
-            className="rounded-lg bg-[#059669] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#047857] cursor-pointer"
+            className="min-h-[40px] rounded-[6px] bg-[#2D4A3E] px-4 text-xs font-medium text-white hover:bg-[#1E332A] cursor-pointer"
           >
-            Go to Dashboard
+            Go to dashboard
           </button>
         </div>
       )}
 
       {error && (
-        <div className="mb-6 rounded-xl border border-[#DC2626]/30 bg-[#FEF2F2] p-4 text-sm text-[#DC2626]">
+        <div className="rounded-[6px] border border-[#A63D2D]/30 bg-[#FAE8E4] p-4 text-sm text-[#7A281C]">
           {error}
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Standard Auth Card */}
-        <section className="rounded-xl border border-[#E7E2D8] bg-white p-6 shadow-xs space-y-5">
-          <div className="flex rounded-lg bg-[#F3EFE6] p-1">
+        <section className="rounded-[10px] border border-[#E4DFD3] bg-white p-6 space-y-5">
+          <div className="flex rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] p-1">
             <button
               type="button"
               onClick={() => setMode("signin")}
-              className={`flex-1 rounded-md py-2 text-sm font-semibold transition-colors cursor-pointer ${
+              className={`flex-1 min-h-[38px] rounded-[4px] text-sm font-medium transition-colors cursor-pointer ${
                 mode === "signin"
-                  ? "bg-white text-[#0F172A] shadow-xs"
-                  : "text-[#475569]"
+                  ? "bg-white text-[#1F1E1B] border border-[#E4DFD3]"
+                  : "text-[#5C5850] hover:text-[#1F1E1B]"
               }`}
             >
-              Sign In
+              Sign in
             </button>
             <button
               type="button"
               onClick={() => setMode("register")}
-              className={`flex-1 rounded-md py-2 text-sm font-semibold transition-colors cursor-pointer ${
+              className={`flex-1 min-h-[38px] rounded-[4px] text-sm font-medium transition-colors cursor-pointer ${
                 mode === "register"
-                  ? "bg-white text-[#0F172A] shadow-xs"
-                  : "text-[#475569]"
+                  ? "bg-white text-[#1F1E1B] border border-[#E4DFD3]"
+                  : "text-[#5C5850] hover:text-[#1F1E1B]"
               }`}
             >
-              Create Account
+              Create account
             </button>
           </div>
 
@@ -141,9 +142,9 @@ export default function AuthPage() {
               <div>
                 <label
                   htmlFor="auth-display-name"
-                  className="block text-xs font-medium text-[#475569] mb-1"
+                  className="block text-[13px] font-medium text-[#1F1E1B] mb-1.5"
                 >
-                  Display Name
+                  Display name
                 </label>
                 <input
                   id="auth-display-name"
@@ -152,8 +153,8 @@ export default function AuthPage() {
                   required
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="e.g. Jordan Taylor"
-                  className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#D97706] focus:outline-none"
+                  placeholder="e.g., Jordan Taylor"
+                  className="min-h-[44px] w-full rounded-[6px] border border-[#E4DFD3] bg-white px-3.5 py-2 text-sm text-[#1F1E1B] placeholder:text-[#78736A] focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
                 />
               </div>
             )}
@@ -161,9 +162,9 @@ export default function AuthPage() {
             <div>
               <label
                 htmlFor="auth-email"
-                className="block text-xs font-medium text-[#475569] mb-1"
+                className="block text-[13px] font-medium text-[#1F1E1B] mb-1.5"
               >
-                Email Address
+                Email address
               </label>
               <input
                 id="auth-email"
@@ -173,14 +174,14 @@ export default function AuthPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#D97706] focus:outline-none"
+                className="min-h-[44px] w-full rounded-[6px] border border-[#E4DFD3] bg-white px-3.5 py-2 text-sm text-[#1F1E1B] placeholder:text-[#78736A] focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
               />
             </div>
 
             <div>
               <label
                 htmlFor="auth-password"
-                className="block text-xs font-medium text-[#475569] mb-1"
+                className="block text-[13px] font-medium text-[#1F1E1B] mb-1.5"
               >
                 Password
               </label>
@@ -193,29 +194,29 @@ export default function AuthPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Minimum 6 characters"
-                className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#D97706] focus:outline-none"
+                className="min-h-[44px] w-full rounded-[6px] border border-[#E4DFD3] bg-white px-3.5 py-2 text-sm text-[#1F1E1B] placeholder:text-[#78736A] focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
               />
             </div>
 
             <button
               type="submit"
               disabled={busy}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#0F172A] py-2.5 text-sm font-semibold text-white hover:bg-[#1E293B] transition-colors cursor-pointer disabled:opacity-60"
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-[6px] bg-[#2D4A3E] text-sm font-medium text-white hover:bg-[#1E332A] transition-colors cursor-pointer disabled:opacity-60"
             >
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               <span>
-                {mode === "signin" ? "Sign In with Email" : "Create Account"}
+                {mode === "signin" ? "Sign in with email" : "Create account"}
               </span>
             </button>
           </form>
 
           {isFirebaseMode && (
-            <div className="pt-3 border-t border-[#E7E2D8]">
+            <div className="pt-4 border-t border-[#E4DFD3]">
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void handleGoogle()}
-                className="w-full rounded-lg border border-[#E7E2D8] bg-white py-2.5 text-sm font-semibold text-[#0F172A] hover:bg-[#F3EFE6] transition-colors cursor-pointer"
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-[6px] border border-[#E4DFD3] bg-[#FAF8F4] text-sm font-medium text-[#1F1E1B] hover:bg-[#F5F1E8] transition-colors cursor-pointer disabled:opacity-60"
               >
                 Continue with Google
               </button>
@@ -223,23 +224,22 @@ export default function AuthPage() {
           )}
         </section>
 
-        {/* Hackathon Judge Demo Workspace */}
+        {/* Demo Workspace Card */}
         {demoWorkspaceEnabled && (
-          <section className="rounded-xl border border-[#D97706]/35 bg-[#F3EFE6]/70 p-6 space-y-5 flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="inline-flex items-center gap-1.5 rounded-md bg-white border border-[#E7E2D8] px-2.5 py-1 text-xs font-mono text-[#B45309]">
-                <Sparkles className="h-3.5 w-3.5 text-[#D97706]" />
-                <span>HACKATHON JUDGE DEMO WORKSPACE</span>
+          <section className="rounded-[10px] border border-[#E4DFD3] bg-[#F5F1E8] p-6 space-y-5 flex flex-col justify-between">
+            <div className="space-y-2.5">
+              <div className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-[#7D3926]">
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Judge demo workspace</span>
               </div>
-
-              <h2 className="font-serif text-2xl font-semibold text-[#0F172A]">
+              <h2 className="font-serif text-2xl font-medium text-[#1F1E1B]">
                 Test the full two-party recovery loop instantly
               </h2>
-              <p className="text-sm text-[#475569] leading-relaxed">
+              <p className="text-sm text-[#5C5850] leading-relaxed">
                 Switch cleanly between <strong>Demo Finder</strong> and{" "}
                 <strong>Demo Seeker</strong> without hardcoded passwords. Each
-                persona runs with real ownership isolation so you can test reporting,
-                AI matching, private clue verification, and manual hand-off approval.
+                persona enforces real ownership isolation for reporting, AI
+                matching, private clues, and handover approval.
               </p>
             </div>
 
@@ -248,16 +248,19 @@ export default function AuthPage() {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleDemo("finder")}
-                className="w-full rounded-xl border border-[#0F172A] bg-[#0F172A] p-4 text-left text-white hover:bg-[#1E293B] transition-colors cursor-pointer disabled:opacity-60"
+                className="w-full rounded-[8px] border border-[#E4DFD3] bg-white p-4 text-left hover:bg-[#FAF8F4] transition-colors cursor-pointer disabled:opacity-60"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-sm">
+                  <span className="font-serif text-lg font-medium text-[#1F1E1B]">
                     Enter as Demo Finder (Maya)
                   </span>
-                  <ShieldCheck className="h-4 w-4 text-[#D97706]" />
+                  <span className="rounded-full bg-[#E6EFEA] px-2.5 py-0.5 text-[11px] font-medium text-[#1E332A]">
+                    Finder
+                  </span>
                 </div>
-                <p className="text-xs text-slate-300 mt-1">
-                  Report a found item with private hidden clues, review claims, and approve handoff.
+                <p className="text-xs text-[#5C5850] mt-1">
+                  Report a found item with private clues, review claims, and
+                  approve handover.
                 </p>
               </button>
 
@@ -265,16 +268,19 @@ export default function AuthPage() {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleDemo("seeker")}
-                className="w-full rounded-xl border border-[#D97706] bg-[#D97706] p-4 text-left text-white hover:bg-[#B45309] transition-colors cursor-pointer disabled:opacity-60"
+                className="w-full rounded-[8px] border border-[#2D4A3E]/30 bg-white p-4 text-left hover:bg-[#E6EFEA]/30 transition-colors cursor-pointer disabled:opacity-60"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-sm">
+                  <span className="font-serif text-lg font-medium text-[#1F1E1B]">
                     Enter as Demo Seeker (Alex)
                   </span>
-                  <Sparkles className="h-4 w-4 text-white" />
+                  <span className="rounded-full bg-[#F7EAE6] px-2.5 py-0.5 text-[11px] font-medium text-[#7D3926]">
+                    Owner
+                  </span>
                 </div>
-                <p className="text-xs text-amber-50 mt-1">
-                  Report a lost item, inspect AI match explanations, and answer ownership verification questions.
+                <p className="text-xs text-[#5C5850] mt-1">
+                  Report a lost item, inspect AI matches, and answer private
+                  verification prompts.
                 </p>
               </button>
             </div>
