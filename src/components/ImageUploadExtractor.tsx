@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Camera,
   ChevronDown,
@@ -22,6 +22,7 @@ interface ImageUploadExtractorProps {
   onImageChange: (url: string | null) => void;
   onAttributesChange: (attrs: ExtractedAttributes) => void;
   onSuggestedCategory?: (cat: ItemCategory) => void;
+  onBusyChange?: (busy: boolean) => void;
 }
 
 export function ImageUploadExtractor({
@@ -30,14 +31,31 @@ export function ImageUploadExtractor({
   onImageChange,
   onAttributesChange,
   onSuggestedCategory,
+  onBusyChange,
 }: ImageUploadExtractorProps) {
   const { getCallerSession } = useAuth();
   const lastFileRef = useRef<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [newMark, setNewMark] = useState("");
+
+  const joinedColors = attributes.colors.join(", ");
+  const [colorsInput, setColorsInput] = useState(joinedColors);
+  const lastSyncedColorsRef = useRef(joinedColors);
+
+  useEffect(() => {
+    if (joinedColors !== lastSyncedColorsRef.current) {
+      lastSyncedColorsRef.current = joinedColors;
+      setColorsInput(joinedColors);
+    }
+  }, [joinedColors]);
+
+  useEffect(() => {
+    onBusyChange?.(uploading || analyzing);
+  }, [uploading, analyzing, onBusyChange]);
 
   async function processFile(file: File) {
     lastFileRef.current = file;
@@ -84,8 +102,16 @@ export function ImageUploadExtractor({
 
   async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     await processFile(file);
+  }
+
+  function handleRemoveImage() {
+    onImageChange(null);
+    setStatusMessage(null);
+    setError(null);
+    lastFileRef.current = null;
   }
 
   function addMark() {
@@ -133,7 +159,22 @@ export function ImageUploadExtractor({
       {!imageUrl ? (
         <label
           htmlFor="item-photo-upload"
-          className="cursor-pointer rounded-[8px] border border-dashed border-[#78736A] bg-[#F5F1E8] hover:bg-[#EDE7DC] p-6 flex flex-col items-center justify-center text-center gap-1.5 transition-colors"
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsDragging(false);
+            const file = e.dataTransfer.files?.[0];
+            if (file) void processFile(file);
+          }}
+          className={`cursor-pointer rounded-[8px] border border-dashed p-6 flex flex-col items-center justify-center text-center gap-1.5 transition-colors ${
+            isDragging
+              ? "border-[#2D4A3E] bg-[#E6EFEA]/70"
+              : "border-[#78736A] bg-[#F5F1E8] hover:bg-[#EDE7DC]"
+          }`}
         >
           {uploading ? (
             <Loader2 className="h-6 w-6 text-[#2D4A3E] animate-spin" />
@@ -143,7 +184,9 @@ export function ImageUploadExtractor({
           <span className="text-[13px] font-medium text-[#1F1E1B]">
             {uploading
               ? "Uploading photograph..."
-              : "Drop an image here, or browse files"}
+              : isDragging
+                ? "Drop image to upload"
+                : "Drop an image here, or browse files"}
           </span>
           <span className="text-xs text-[#5C5850]">
             JPG, PNG, or WebP up to 5 MB — helps visual matching.
@@ -166,7 +209,7 @@ export function ImageUploadExtractor({
           />
           <button
             type="button"
-            onClick={() => onImageChange(null)}
+            onClick={handleRemoveImage}
             aria-label="Remove uploaded image"
             className="absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-[#1F1E1B]/80 text-white hover:bg-[#A63D2D] transition-colors cursor-pointer"
           >
@@ -235,16 +278,25 @@ export function ImageUploadExtractor({
                 id="attr-colors"
                 name="attr-colors"
                 type="text"
-                value={attributes.colors.join(", ")}
-                onChange={(e) =>
+                value={colorsInput}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setColorsInput(raw);
+                  const parsedColors = raw
+                    .split(",")
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+                  lastSyncedColorsRef.current = parsedColors.join(", ");
                   onAttributesChange({
                     ...attributes,
-                    colors: e.target.value
-                      .split(",")
-                      .map((s) => s.trim())
-                      .filter(Boolean),
-                  })
-                }
+                    colors: parsedColors,
+                  });
+                }}
+                onBlur={() => {
+                  const normalized = attributes.colors.join(", ");
+                  lastSyncedColorsRef.current = normalized;
+                  setColorsInput(normalized);
+                }}
                 placeholder="e.g., Black, Silver"
                 className="min-h-[44px] w-full rounded-[6px] border border-[#E4DFD3] bg-white px-3 py-2 text-sm text-[#1F1E1B] placeholder:text-[#78736A] focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
               />

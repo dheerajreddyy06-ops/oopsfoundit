@@ -12,33 +12,40 @@ import {
   listPublicReports,
 } from "@/services/data-client";
 import type { ExtractedAttributes, ItemCategory, ItemReport } from "@/types";
+import { getLocalDateTimeInputValue, toSafeIsoDate } from "@/utils/validation";
 
 const DRAFT_KEY = "lfd_draft_lost_v1";
 
-export default function ReportLostPage() {
-  const router = useRouter();
-  const { user, getCallerSession, refreshNotifications } = useAuth();
-
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState<ItemCategory>("Electronics");
-  const [description, setDescription] = useState("");
-  const [locationArea, setLocationArea] = useState("");
-  const [locationLandmark, setLocationLandmark] = useState("");
-  const [eventDate, setEventDate] = useState(() =>
-    new Date().toISOString().slice(0, 16)
-  );
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [attributes, setAttributes] = useState<ExtractedAttributes>({
+function createDefaultAttributes(): ExtractedAttributes {
+  return {
     colors: [],
     material: "",
     brandOrModel: "",
     distinguishingMarks: [],
     summary: "",
     extractionMode: "manual",
-  });
+  };
+}
+
+export default function ReportLostPage() {
+  const router = useRouter();
+  const { user, loading: authLoading, getCallerSession, refreshNotifications } =
+    useAuth();
+
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState<ItemCategory>("Electronics");
+  const [description, setDescription] = useState("");
+  const [locationArea, setLocationArea] = useState("");
+  const [locationLandmark, setLocationLandmark] = useState("");
+  const [eventDate, setEventDate] = useState("");
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [attributes, setAttributes] = useState<ExtractedAttributes>(
+    createDefaultAttributes
+  );
 
   const [draftRestored, setDraftRestored] = useState(false);
   const [draftLoaded, setDraftLoaded] = useState(false);
+  const [mediaBusy, setMediaBusy] = useState(false);
   const [submitStage, setSubmitStage] = useState<"idle" | "saving" | "matching">(
     "idle"
   );
@@ -47,6 +54,7 @@ export default function ReportLostPage() {
   const submitting = submitStage !== "idle";
 
   useEffect(() => {
+    let restoredDate = "";
     try {
       const raw = localStorage.getItem(DRAFT_KEY);
       if (raw) {
@@ -59,11 +67,19 @@ export default function ReportLostPage() {
           eventDate: string;
         }>;
         if (draft.title) setTitle(draft.title);
-        if (draft.category) setCategory(draft.category);
+        if (draft.category && ITEM_CATEGORIES.includes(draft.category)) {
+          setCategory(draft.category);
+        }
         if (draft.description) setDescription(draft.description);
         if (draft.locationArea) setLocationArea(draft.locationArea);
         if (draft.locationLandmark) setLocationLandmark(draft.locationLandmark);
-        if (draft.eventDate) setEventDate(draft.eventDate);
+        if (
+          typeof draft.eventDate === "string" &&
+          draft.eventDate.trim() &&
+          !Number.isNaN(new Date(draft.eventDate).getTime())
+        ) {
+          restoredDate = draft.eventDate;
+        }
         if (draft.title || draft.description || draft.locationArea) {
           setDraftRestored(true);
         }
@@ -71,6 +87,7 @@ export default function ReportLostPage() {
     } catch {
       // ignore storage errors
     } finally {
+      setEventDate(restoredDate || getLocalDateTimeInputValue());
       setDraftLoaded(true);
     }
   }, []);
@@ -117,6 +134,10 @@ export default function ReportLostPage() {
     setDescription("");
     setLocationArea("");
     setLocationLandmark("");
+    setEventDate(getLocalDateTimeInputValue());
+    setImageUrl(null);
+    setAttributes(createDefaultAttributes());
+    setError(null);
     setDraftRestored(false);
   }
 
@@ -144,9 +165,19 @@ export default function ReportLostPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (mediaBusy) {
+      setError("Please wait for your photograph upload and visual scan to finish.");
+      return;
+    }
+
     const session = getCallerSession();
     if (!session) {
       setError("Please sign in first to report what you lost.");
+      return;
+    }
+
+    if (!title.trim() || !locationArea.trim() || !description.trim()) {
+      setError("Please fill in the item name, last seen location, and description.");
       return;
     }
 
@@ -162,7 +193,7 @@ export default function ReportLostPage() {
           description,
           imageUrl,
           extractedAttributes: attributes,
-          eventDate: new Date(eventDate).toISOString(),
+          eventDate: toSafeIsoDate(eventDate),
           locationArea,
           locationLandmark,
         },
@@ -189,6 +220,15 @@ export default function ReportLostPage() {
     } finally {
       setSubmitStage("idle");
     }
+  }
+
+  if (authLoading) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 flex flex-col items-center justify-center gap-3 text-center">
+        <Loader2 className="h-6 w-6 animate-spin text-[#2D4A3E]" />
+        <p className="text-sm text-[#5C5850]">Loading workspace...</p>
+      </div>
+    );
   }
 
   if (!user) {
@@ -218,7 +258,7 @@ export default function ReportLostPage() {
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium uppercase tracking-wider text-[#7D3926]">
-                Step 1 of 3
+                Report · AI Match · Verify
               </span>
               {draftRestored && (
                 <span className="inline-flex items-center gap-2 rounded-full bg-[#F5F1E8] border border-[#E4DFD3] px-3 py-0.5 text-[11px] font-medium text-[#1F1E1B]">
@@ -328,6 +368,7 @@ export default function ReportLostPage() {
               onImageChange={setImageUrl}
               onAttributesChange={setAttributes}
               onSuggestedCategory={setCategory}
+              onBusyChange={setMediaBusy}
             />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -343,6 +384,7 @@ export default function ReportLostPage() {
                   name="lost-title"
                   type="text"
                   required
+                  maxLength={200}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g., Black Sony Headphones"
@@ -386,6 +428,7 @@ export default function ReportLostPage() {
                   name="lost-location-area"
                   type="text"
                   required
+                  maxLength={200}
                   value={locationArea}
                   onChange={(e) => setLocationArea(e.target.value)}
                   placeholder="e.g., Central Station"
@@ -404,6 +447,7 @@ export default function ReportLostPage() {
                   id="lost-location-landmark"
                   name="lost-location-landmark"
                   type="text"
+                  maxLength={300}
                   value={locationLandmark}
                   onChange={(e) => setLocationLandmark(e.target.value)}
                   placeholder="e.g., Room 24 desk or coffee kiosk"
@@ -442,6 +486,7 @@ export default function ReportLostPage() {
                 name="lost-description"
                 required
                 rows={3}
+                maxLength={3000}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Color, material, case, or anything helpful..."
@@ -458,16 +503,20 @@ export default function ReportLostPage() {
               </Link>
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || mediaBusy}
                 className="inline-flex items-center justify-center gap-2 min-h-[44px] rounded-[6px] bg-[#2D4A3E] px-6 py-2.5 text-sm font-medium text-white hover:bg-[#1E332A] transition-colors cursor-pointer disabled:opacity-60"
               >
-                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                {(submitting || mediaBusy) && (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                )}
                 <span>
-                  {submitStage === "saving"
-                    ? "Step 1/2: Saving post..."
-                    : submitStage === "matching"
-                      ? "Step 2/2: Finding matches..."
-                      : "Find potential matches"}
+                  {mediaBusy
+                    ? "Waiting for photo scan..."
+                    : submitStage === "saving"
+                      ? "Step 1/2: Saving post..."
+                      : submitStage === "matching"
+                        ? "Step 2/2: Finding matches..."
+                        : "Find potential matches"}
                 </span>
               </button>
             </div>

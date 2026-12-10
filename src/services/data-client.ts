@@ -33,7 +33,12 @@ import {
   computeDeterministicSubScores,
   computeWeightedScore,
 } from "@/utils/scoring";
-import { formatPublicOwnerName, generateCaseNumber } from "@/utils/validation";
+import {
+  formatPublicOwnerName,
+  generateCaseNumber,
+  sanitizeExtractedAttributes,
+  sanitizeText,
+} from "@/utils/validation";
 
 function toIsoString(val: unknown): string {
   if (!val) return new Date().toISOString();
@@ -464,7 +469,7 @@ async function persistMatchAndNotify(
         createdAt: ts,
         updatedAt: ts,
       });
-      await Promise.all([
+      await Promise.allSettled([
         updateDoc(doc(db, "reports", matchInput.lostReportId), {
           status: "matched",
           updatedAt: ts,
@@ -706,14 +711,14 @@ export async function createReportAndRunMatching(
     type: input.type,
     ownerId: session.uid,
     ownerName: formatPublicOwnerName(session.displayName || session.email),
-    title: input.title.trim(),
+    title: sanitizeText(input.title, 200),
     category: input.category,
-    description: input.description.trim(),
+    description: sanitizeText(input.description, 3000),
     imageUrl: input.imageUrl,
-    extractedAttributes: input.extractedAttributes,
+    extractedAttributes: sanitizeExtractedAttributes(input.extractedAttributes),
     eventDate: input.eventDate,
-    locationArea: input.locationArea.trim(),
-    locationLandmark: input.locationLandmark.trim(),
+    locationArea: sanitizeText(input.locationArea, 200),
+    locationLandmark: sanitizeText(input.locationLandmark, 300),
     status: "active",
     sealedClues: null,
     verificationQuestions,

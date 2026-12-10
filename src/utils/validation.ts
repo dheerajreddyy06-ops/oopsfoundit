@@ -1,5 +1,5 @@
 import { ALLOWED_IMAGE_MIMES, ITEM_CATEGORIES, MAX_UPLOAD_BYTES } from "@/config/matching";
-import type { ItemCategory, PrivateClue } from "@/types";
+import type { ExtractedAttributes, ItemCategory, PrivateClue } from "@/types";
 
 export function validateImageUpload(
   mimeType: string,
@@ -74,4 +74,69 @@ export function formatPublicOwnerName(rawNameOrEmail: string): string {
   const first = parts[0].slice(0, 20);
   const lastInitial = parts[parts.length - 1][0]?.toUpperCase() || "";
   return lastInitial ? `${first} ${lastInitial}.` : first;
+}
+
+/**
+ * Formats a Date in the local timezone as YYYY-MM-DDTHH:mm for <input type="datetime-local">.
+ */
+export function getLocalDateTimeInputValue(date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const year = date.getFullYear();
+  const month = pad(date.getMonth() + 1);
+  const day = pad(date.getDate());
+  const hours = pad(date.getHours());
+  const minutes = pad(date.getMinutes());
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
+}
+
+/**
+ * Parses a datetime-local string safely and falls back to the current ISO timestamp if invalid.
+ */
+export function toSafeIsoDate(localDateTimeValue: string): string {
+  if (!localDateTimeValue) return new Date().toISOString();
+  const parsed = new Date(localDateTimeValue);
+  if (Number.isNaN(parsed.getTime())) {
+    return new Date().toISOString();
+  }
+  return parsed.toISOString();
+}
+
+const VALID_EXTRACTION_MODES = new Set<ExtractedAttributes["extractionMode"]>([
+  "gemini-ai",
+  "manual",
+  "deterministic-fallback",
+]);
+
+/**
+ * Clamps extracted visual attributes to match Firestore security rule bounds.
+ */
+export function sanitizeExtractedAttributes(
+  attrs: ExtractedAttributes
+): ExtractedAttributes {
+  const mode = VALID_EXTRACTION_MODES.has(attrs.extractionMode)
+    ? attrs.extractionMode
+    : "manual";
+
+  const colors = Array.isArray(attrs.colors)
+    ? attrs.colors
+        .map((c) => sanitizeText(c, 60))
+        .filter(Boolean)
+        .slice(0, 15)
+    : [];
+
+  const distinguishingMarks = Array.isArray(attrs.distinguishingMarks)
+    ? attrs.distinguishingMarks
+        .map((m) => sanitizeText(m, 200))
+        .filter(Boolean)
+        .slice(0, 20)
+    : [];
+
+  return {
+    colors,
+    material: sanitizeText(attrs.material, 200),
+    brandOrModel: sanitizeText(attrs.brandOrModel, 200),
+    distinguishingMarks,
+    summary: sanitizeText(attrs.summary, 1000),
+    extractionMode: mode,
+  };
 }

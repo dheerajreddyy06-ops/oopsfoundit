@@ -151,6 +151,7 @@ export default function AuthPage() {
                   id="auth-display-name"
                   name="auth-display-name"
                   type="text"
+                  autoComplete="name"
                   required
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
@@ -171,6 +172,7 @@ export default function AuthPage() {
                 id="auth-email"
                 name="auth-email"
                 type="email"
+                autoComplete="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}

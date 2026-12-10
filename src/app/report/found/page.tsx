@@ -9,30 +9,36 @@ import { ImageUploadExtractor } from "@/components/ImageUploadExtractor";
 import { ITEM_CATEGORIES } from "@/config/matching";
 import { createReportAndRunMatching } from "@/services/data-client";
 import type { ExtractedAttributes, ItemCategory, PrivateClue } from "@/types";
+import { getLocalDateTimeInputValue, toSafeIsoDate } from "@/utils/validation";
 
 const DRAFT_KEY = "lfd_draft_found_v1";
 
-export default function ReportFoundPage() {
-  const router = useRouter();
-  const { user, getCallerSession, refreshNotifications } = useAuth();
-
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState<ItemCategory>("Electronics");
-  const [description, setDescription] = useState("");
-  const [locationArea, setLocationArea] = useState("");
-  const [locationLandmark, setLocationLandmark] = useState("");
-  const [eventDate, setEventDate] = useState(() =>
-    new Date().toISOString().slice(0, 16)
-  );
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [attributes, setAttributes] = useState<ExtractedAttributes>({
+function createDefaultAttributes(): ExtractedAttributes {
+  return {
     colors: [],
     material: "",
     brandOrModel: "",
     distinguishingMarks: [],
     summary: "",
     extractionMode: "manual",
-  });
+  };
+}
+
+export default function ReportFoundPage() {
+  const router = useRouter();
+  const { user, loading: authLoading, getCallerSession, refreshNotifications } =
+    useAuth();
+
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState<ItemCategory>("Electronics");
+  const [description, setDescription] = useState("");
+  const [locationArea, setLocationArea] = useState("");
+  const [locationLandmark, setLocationLandmark] = useState("");
+  const [eventDate, setEventDate] = useState("");
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [attributes, setAttributes] = useState<ExtractedAttributes>(
+    createDefaultAttributes
+  );
 
   const [clues, setClues] = useState<PrivateClue[]>([
     { promptHint: "", expectedDetail: "" },
@@ -41,6 +47,7 @@ export default function ReportFoundPage() {
 
   const [draftRestored, setDraftRestored] = useState(false);
   const [draftLoaded, setDraftLoaded] = useState(false);
+  const [mediaBusy, setMediaBusy] = useState(false);
   const [submitStage, setSubmitStage] = useState<"idle" | "saving" | "matching">(
     "idle"
   );
@@ -48,6 +55,7 @@ export default function ReportFoundPage() {
   const submitting = submitStage !== "idle";
 
   useEffect(() => {
+    let restoredDate = "";
     try {
       const raw = localStorage.getItem(DRAFT_KEY);
       if (raw) {
@@ -60,11 +68,19 @@ export default function ReportFoundPage() {
           eventDate: string;
         }>;
         if (draft.title) setTitle(draft.title);
-        if (draft.category) setCategory(draft.category);
+        if (draft.category && ITEM_CATEGORIES.includes(draft.category)) {
+          setCategory(draft.category);
+        }
         if (draft.description) setDescription(draft.description);
         if (draft.locationArea) setLocationArea(draft.locationArea);
         if (draft.locationLandmark) setLocationLandmark(draft.locationLandmark);
-        if (draft.eventDate) setEventDate(draft.eventDate);
+        if (
+          typeof draft.eventDate === "string" &&
+          draft.eventDate.trim() &&
+          !Number.isNaN(new Date(draft.eventDate).getTime())
+        ) {
+          restoredDate = draft.eventDate;
+        }
         if (draft.title || draft.description || draft.locationArea) {
           setDraftRestored(true);
         }
@@ -72,6 +88,7 @@ export default function ReportFoundPage() {
     } catch {
       // ignore storage errors
     } finally {
+      setEventDate(restoredDate || getLocalDateTimeInputValue());
       setDraftLoaded(true);
     }
   }, []);
@@ -118,6 +135,12 @@ export default function ReportFoundPage() {
     setDescription("");
     setLocationArea("");
     setLocationLandmark("");
+    setEventDate(getLocalDateTimeInputValue());
+    setImageUrl(null);
+    setAttributes(createDefaultAttributes());
+    setClues([{ promptHint: "", expectedDetail: "" }]);
+    setHandoffInstructions("");
+    setError(null);
     setDraftRestored(false);
   }
 
@@ -137,9 +160,19 @@ export default function ReportFoundPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (mediaBusy) {
+      setError("Please wait for your photograph upload and visual scan to finish.");
+      return;
+    }
+
     const session = getCallerSession();
     if (!session) {
       setError("Please sign in first to post a found item.");
+      return;
+    }
+
+    if (!title.trim() || !locationArea.trim() || !description.trim()) {
+      setError("Please fill in the item name, location found, and visible description.");
       return;
     }
 
@@ -165,7 +198,7 @@ export default function ReportFoundPage() {
           description,
           imageUrl,
           extractedAttributes: attributes,
-          eventDate: new Date(eventDate).toISOString(),
+          eventDate: toSafeIsoDate(eventDate),
           locationArea,
           locationLandmark,
           clues: validClues,
@@ -196,6 +229,15 @@ export default function ReportFoundPage() {
     }
   }
 
+  if (authLoading) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 flex flex-col items-center justify-center gap-3 text-center">
+        <Loader2 className="h-6 w-6 animate-spin text-[#2D4A3E]" />
+        <p className="text-sm text-[#5C5850]">Loading workspace...</p>
+      </div>
+    );
+  }
+
   if (!user) {
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
@@ -223,7 +265,7 @@ export default function ReportFoundPage() {
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium uppercase tracking-wider text-[#7D3926]">
-                Step 1 of 3
+                Report · AI Match · Verify
               </span>
               {draftRestored && (
                 <span className="inline-flex items-center gap-2 rounded-full bg-[#F5F1E8] border border-[#E4DFD3] px-3 py-0.5 text-[11px] font-medium text-[#1F1E1B]">
@@ -290,6 +332,7 @@ export default function ReportFoundPage() {
               onImageChange={setImageUrl}
               onAttributesChange={setAttributes}
               onSuggestedCategory={setCategory}
+              onBusyChange={setMediaBusy}
             />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -305,6 +348,7 @@ export default function ReportFoundPage() {
                   name="found-title"
                   type="text"
                   required
+                  maxLength={200}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g., Black Sony Headphones"
@@ -348,6 +392,7 @@ export default function ReportFoundPage() {
                   name="found-location-area"
                   type="text"
                   required
+                  maxLength={200}
                   value={locationArea}
                   onChange={(e) => setLocationArea(e.target.value)}
                   placeholder="e.g., Central Station"
@@ -366,6 +411,7 @@ export default function ReportFoundPage() {
                   id="found-location-landmark"
                   name="found-location-landmark"
                   type="text"
+                  maxLength={300}
                   value={locationLandmark}
                   onChange={(e) => setLocationLandmark(e.target.value)}
                   placeholder="e.g., Hall 24 desk or coffee kiosk"
@@ -404,6 +450,7 @@ export default function ReportFoundPage() {
                 name="found-description"
                 required
                 rows={3}
+                maxLength={3000}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Visible color, condition, or general area..."
@@ -532,16 +579,20 @@ export default function ReportFoundPage() {
               </Link>
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || mediaBusy}
                 className="inline-flex items-center justify-center gap-2 min-h-[44px] rounded-[6px] bg-[#2D4A3E] px-6 py-2.5 text-sm font-medium text-white hover:bg-[#1E332A] transition-colors cursor-pointer disabled:opacity-60"
               >
-                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                {(submitting || mediaBusy) && (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                )}
                 <span>
-                  {submitStage === "saving"
-                    ? "Step 1/2: Sealing & saving..."
-                    : submitStage === "matching"
-                      ? "Step 2/2: Scanning AI matches..."
-                      : "Post found item"}
+                  {mediaBusy
+                    ? "Waiting for photo scan..."
+                    : submitStage === "saving"
+                      ? "Step 1/2: Sealing & saving..."
+                      : submitStage === "matching"
+                        ? "Step 2/2: Scanning AI matches..."
+                        : "Post found item"}
                 </span>
               </button>
             </div>
