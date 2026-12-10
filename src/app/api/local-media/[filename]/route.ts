@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
+import { getLocalUploadsDir } from "@/services/storage";
 
 const SAFE_FILENAME_RE = /^[a-zA-Z0-9._-]+$/;
 
@@ -29,7 +30,7 @@ export async function GET(
   }
 
   try {
-    const filePath = path.join(process.cwd(), ".local-uploads", safeName);
+    const filePath = path.join(getLocalUploadsDir(), safeName);
     const bytes = await fs.readFile(filePath);
     return new NextResponse(bytes, {
       status: 200,

@@ -1,8 +1,16 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { put } from "@vercel/blob";
 import { validateImageUpload } from "@/utils/validation";
+
+export function getLocalUploadsDir(): string {
+  return path.join(
+    process.env.VERCEL ? os.tmpdir() : process.cwd(),
+    ".local-uploads"
+  );
+}
 
 export interface StoredImageResult {
   url: string;
@@ -51,7 +59,7 @@ export async function uploadItemImage(
 
   const ext = getExtensionForMime(file.type);
   const localFilename = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
-  const uploadDir = path.join(process.cwd(), ".local-uploads");
+  const uploadDir = getLocalUploadsDir();
   await fs.mkdir(uploadDir, { recursive: true });
   const bytes = Buffer.from(await file.arrayBuffer());
   await fs.writeFile(path.join(uploadDir, localFilename), bytes);

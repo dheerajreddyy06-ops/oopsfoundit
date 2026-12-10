@@ -21,6 +21,7 @@ import {
   evaluateAnswersFallback,
 } from "@/utils/scoring";
 import { normalizeCategory } from "@/utils/validation";
+import { getLocalUploadsDir } from "@/services/storage";
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -89,7 +90,7 @@ export async function analyzeItemImage(
           ? "image/webp"
           : "image/jpeg";
       const buf = await fs.readFile(
-        path.join(process.cwd(), ".local-uploads", safeName)
+        path.join(getLocalUploadsDir(), safeName)
       );
       base64Data = buf.toString("base64");
     } else if (imageInput.startsWith("http://") || imageInput.startsWith("https://")) {
