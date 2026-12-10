@@ -1,3 +1,7 @@
+/**
+ * Configurable weighted scoring engine across Visual, Description, Category,
+ * Location, and Time dimensions, plus deterministic explanation & fallback evaluators.
+ */
 import { MATCHING_WEIGHTS } from "@/config/matching";
 import type {
   AdvisoryEvaluation,

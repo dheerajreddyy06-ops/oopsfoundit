@@ -343,7 +343,7 @@ export default function MatchDetailPage() {
 
       {/* Primary Action Area */}
       {match.status === "verified" || match.status === "recovered" ? (
-        /* Recovery Confirmation View (matching recovery_confirmation_reclaim) */
+        /* Recovery Confirmation View */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <section className="lg:col-span-7 space-y-6">
             <div className="space-y-3">
@@ -501,7 +501,7 @@ export default function MatchDetailPage() {
           </aside>
         </div>
       ) : (
-        /* Verification & Review View (matching ownership_verification_reclaim) */
+        /* Verification & Review View */
         <div className="max-w-2xl mx-auto space-y-6">
           <header className="space-y-2">
             <span className="text-xs font-medium uppercase tracking-wider text-[#7D3926]">

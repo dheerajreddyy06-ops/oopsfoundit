@@ -7,44 +7,43 @@ import { ArrowRight, Loader2, MapPin, ShieldAlert, ShieldCheck } from "lucide-re
 import { useAuth } from "@/components/AuthProvider";
 import { ImageUploadExtractor } from "@/components/ImageUploadExtractor";
 import { ITEM_CATEGORIES } from "@/config/matching";
+import { useReportDraft } from "@/hooks/useReportDraft";
 import {
   createReportAndRunMatching,
   listPublicReports,
 } from "@/services/data-client";
-import type { ExtractedAttributes, ItemCategory, ItemReport } from "@/types";
-import { getLocalDateTimeInputValue, toSafeIsoDate } from "@/utils/validation";
+import type { ItemCategory, ItemReport } from "@/types";
+import { toSafeIsoDate } from "@/utils/validation";
 
 const DRAFT_KEY = "lfd_draft_lost_v1";
-
-function createDefaultAttributes(): ExtractedAttributes {
-  return {
-    colors: [],
-    material: "",
-    brandOrModel: "",
-    distinguishingMarks: [],
-    summary: "",
-    extractionMode: "manual",
-  };
-}
 
 export default function ReportLostPage() {
   const router = useRouter();
   const { user, loading: authLoading, getCallerSession, refreshNotifications } =
     useAuth();
 
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState<ItemCategory>("Electronics");
-  const [description, setDescription] = useState("");
-  const [locationArea, setLocationArea] = useState("");
-  const [locationLandmark, setLocationLandmark] = useState("");
-  const [eventDate, setEventDate] = useState("");
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [attributes, setAttributes] = useState<ExtractedAttributes>(
-    createDefaultAttributes
-  );
+  const {
+    title,
+    setTitle,
+    category,
+    setCategory,
+    description,
+    setDescription,
+    locationArea,
+    setLocationArea,
+    locationLandmark,
+    setLocationLandmark,
+    eventDate,
+    setEventDate,
+    imageUrl,
+    setImageUrl,
+    attributes,
+    setAttributes,
+    draftRestored,
+    clearDraft,
+    removeStoredDraft,
+  } = useReportDraft(DRAFT_KEY);
 
-  const [draftRestored, setDraftRestored] = useState(false);
-  const [draftLoaded, setDraftLoaded] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
   const [submitStage, setSubmitStage] = useState<"idle" | "saving" | "matching">(
     "idle"
@@ -52,94 +51,6 @@ export default function ReportLostPage() {
   const [error, setError] = useState<string | null>(null);
   const [existingFound, setExistingFound] = useState<ItemReport[]>([]);
   const submitting = submitStage !== "idle";
-
-  useEffect(() => {
-    let restoredDate = "";
-    try {
-      const raw = localStorage.getItem(DRAFT_KEY);
-      if (raw) {
-        const draft = JSON.parse(raw) as Partial<{
-          title: string;
-          category: ItemCategory;
-          description: string;
-          locationArea: string;
-          locationLandmark: string;
-          eventDate: string;
-        }>;
-        if (draft.title) setTitle(draft.title);
-        if (draft.category && ITEM_CATEGORIES.includes(draft.category)) {
-          setCategory(draft.category);
-        }
-        if (draft.description) setDescription(draft.description);
-        if (draft.locationArea) setLocationArea(draft.locationArea);
-        if (draft.locationLandmark) setLocationLandmark(draft.locationLandmark);
-        if (
-          typeof draft.eventDate === "string" &&
-          draft.eventDate.trim() &&
-          !Number.isNaN(new Date(draft.eventDate).getTime())
-        ) {
-          restoredDate = draft.eventDate;
-        }
-        if (draft.title || draft.description || draft.locationArea) {
-          setDraftRestored(true);
-        }
-      }
-    } catch {
-      // ignore storage errors
-    } finally {
-      setEventDate(restoredDate || getLocalDateTimeInputValue());
-      setDraftLoaded(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!draftLoaded) return;
-    try {
-      if (!title && !description && !locationArea && !locationLandmark) {
-        localStorage.removeItem(DRAFT_KEY);
-        return;
-      }
-      localStorage.setItem(
-        DRAFT_KEY,
-        JSON.stringify({
-          title,
-          category,
-          description,
-          locationArea,
-          locationLandmark,
-          eventDate,
-        })
-      );
-    } catch {
-      // ignore storage quota errors
-    }
-  }, [
-    category,
-    description,
-    draftLoaded,
-    eventDate,
-    locationArea,
-    locationLandmark,
-    title,
-  ]);
-
-  function clearDraft() {
-    try {
-      localStorage.removeItem(DRAFT_KEY);
-    } catch {
-      // ignore
-    }
-    setTitle("");
-    setCategory("Electronics");
-    setDescription("");
-    setLocationArea("");
-    setLocationLandmark("");
-    setEventDate(getLocalDateTimeInputValue());
-    setImageUrl(null);
-    setAttributes(createDefaultAttributes());
-    setError(null);
-    setDraftRestored(false);
-  }
 
   useEffect(() => {
     let active = true;
@@ -202,11 +113,7 @@ export default function ReportLostPage() {
         }
       );
 
-      try {
-        localStorage.removeItem(DRAFT_KEY);
-      } catch {
-        // ignore
-      }
+      removeStoredDraft();
 
       await refreshNotifications();
 
@@ -253,7 +160,7 @@ export default function ReportLostPage() {
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-12">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left Guided Context (matching report_item_reclaim) */}
+        {/* Left Guided Context */}
         <aside className="lg:col-span-4 space-y-5">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -265,7 +172,7 @@ export default function ReportLostPage() {
                   <span>Draft restored</span>
                   <button
                     type="button"
-                    onClick={clearDraft}
+                    onClick={() => clearDraft(() => setError(null))}
                     className="text-[#7D3926] hover:underline cursor-pointer"
                   >
                     Clear

@@ -509,7 +509,7 @@ let fn = 0;
 const posScores = [];
 const negScores = [];
 
-console.log("=== Lost & Found Detective — Offline Matching Benchmark ===");
+console.log("=== Oops! Found It — Offline Matching Benchmark ===");
 console.log(
   `Weights: ${JSON.stringify(MATCHING_WEIGHTS)} | Candidate Threshold: ${MATCHING_THRESHOLDS.candidateMin}`
 );

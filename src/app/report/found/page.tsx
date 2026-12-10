@@ -1,52 +1,51 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2, Lock, Plus, ShieldAlert, Trash2 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { ImageUploadExtractor } from "@/components/ImageUploadExtractor";
 import { ITEM_CATEGORIES } from "@/config/matching";
+import { useReportDraft } from "@/hooks/useReportDraft";
 import { createReportAndRunMatching } from "@/services/data-client";
-import type { ExtractedAttributes, ItemCategory, PrivateClue } from "@/types";
-import { getLocalDateTimeInputValue, toSafeIsoDate } from "@/utils/validation";
+import type { ItemCategory, PrivateClue } from "@/types";
+import { toSafeIsoDate } from "@/utils/validation";
 
 const DRAFT_KEY = "lfd_draft_found_v1";
-
-function createDefaultAttributes(): ExtractedAttributes {
-  return {
-    colors: [],
-    material: "",
-    brandOrModel: "",
-    distinguishingMarks: [],
-    summary: "",
-    extractionMode: "manual",
-  };
-}
 
 export default function ReportFoundPage() {
   const router = useRouter();
   const { user, loading: authLoading, getCallerSession, refreshNotifications } =
     useAuth();
 
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState<ItemCategory>("Electronics");
-  const [description, setDescription] = useState("");
-  const [locationArea, setLocationArea] = useState("");
-  const [locationLandmark, setLocationLandmark] = useState("");
-  const [eventDate, setEventDate] = useState("");
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [attributes, setAttributes] = useState<ExtractedAttributes>(
-    createDefaultAttributes
-  );
+  const {
+    title,
+    setTitle,
+    category,
+    setCategory,
+    description,
+    setDescription,
+    locationArea,
+    setLocationArea,
+    locationLandmark,
+    setLocationLandmark,
+    eventDate,
+    setEventDate,
+    imageUrl,
+    setImageUrl,
+    attributes,
+    setAttributes,
+    draftRestored,
+    clearDraft,
+    removeStoredDraft,
+  } = useReportDraft(DRAFT_KEY);
 
   const [clues, setClues] = useState<PrivateClue[]>([
     { promptHint: "", expectedDetail: "" },
   ]);
   const [handoffInstructions, setHandoffInstructions] = useState("");
 
-  const [draftRestored, setDraftRestored] = useState(false);
-  const [draftLoaded, setDraftLoaded] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
   const [submitStage, setSubmitStage] = useState<"idle" | "saving" | "matching">(
     "idle"
@@ -54,94 +53,12 @@ export default function ReportFoundPage() {
   const [error, setError] = useState<string | null>(null);
   const submitting = submitStage !== "idle";
 
-  useEffect(() => {
-    let restoredDate = "";
-    try {
-      const raw = localStorage.getItem(DRAFT_KEY);
-      if (raw) {
-        const draft = JSON.parse(raw) as Partial<{
-          title: string;
-          category: ItemCategory;
-          description: string;
-          locationArea: string;
-          locationLandmark: string;
-          eventDate: string;
-        }>;
-        if (draft.title) setTitle(draft.title);
-        if (draft.category && ITEM_CATEGORIES.includes(draft.category)) {
-          setCategory(draft.category);
-        }
-        if (draft.description) setDescription(draft.description);
-        if (draft.locationArea) setLocationArea(draft.locationArea);
-        if (draft.locationLandmark) setLocationLandmark(draft.locationLandmark);
-        if (
-          typeof draft.eventDate === "string" &&
-          draft.eventDate.trim() &&
-          !Number.isNaN(new Date(draft.eventDate).getTime())
-        ) {
-          restoredDate = draft.eventDate;
-        }
-        if (draft.title || draft.description || draft.locationArea) {
-          setDraftRestored(true);
-        }
-      }
-    } catch {
-      // ignore storage errors
-    } finally {
-      setEventDate(restoredDate || getLocalDateTimeInputValue());
-      setDraftLoaded(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!draftLoaded) return;
-    try {
-      if (!title && !description && !locationArea && !locationLandmark) {
-        localStorage.removeItem(DRAFT_KEY);
-        return;
-      }
-      localStorage.setItem(
-        DRAFT_KEY,
-        JSON.stringify({
-          title,
-          category,
-          description,
-          locationArea,
-          locationLandmark,
-          eventDate,
-        })
-      );
-    } catch {
-      // ignore
-    }
-  }, [
-    category,
-    description,
-    draftLoaded,
-    eventDate,
-    locationArea,
-    locationLandmark,
-    title,
-  ]);
-
-  function clearDraft() {
-    try {
-      localStorage.removeItem(DRAFT_KEY);
-    } catch {
-      // ignore
-    }
-    setTitle("");
-    setCategory("Electronics");
-    setDescription("");
-    setLocationArea("");
-    setLocationLandmark("");
-    setEventDate(getLocalDateTimeInputValue());
-    setImageUrl(null);
-    setAttributes(createDefaultAttributes());
-    setClues([{ promptHint: "", expectedDetail: "" }]);
-    setHandoffInstructions("");
-    setError(null);
-    setDraftRestored(false);
+  function handleClearDraft() {
+    clearDraft(() => {
+      setClues([{ promptHint: "", expectedDetail: "" }]);
+      setHandoffInstructions("");
+      setError(null);
+    });
   }
 
   function addClue() {
@@ -209,11 +126,7 @@ export default function ReportFoundPage() {
         }
       );
 
-      try {
-        localStorage.removeItem(DRAFT_KEY);
-      } catch {
-        // ignore
-      }
+      removeStoredDraft();
 
       await refreshNotifications();
 
@@ -272,7 +185,7 @@ export default function ReportFoundPage() {
                   <span>Draft restored</span>
                   <button
                     type="button"
-                    onClick={clearDraft}
+                    onClick={handleClearDraft}
                     className="text-[#7D3926] hover:underline cursor-pointer"
                   >
                     Clear

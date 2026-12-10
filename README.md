@@ -50,10 +50,11 @@ An AI-powered Lost & Found platform that connects people who have lost belonging
 ## Repository Structure
 
 - `src/app/` — App Router pages (`/`, `/auth`, `/explore`, `/dashboard`, `/report/lost`, `/report/found`, `/matches/[id]`) & API Route Handlers (`/api/*`)
-- `src/components/` — Reusable Modern Casefile UI components
+- `src/components/` — Reusable UI components (`BrandLogo`, `Navbar`, `CaseCard`, `ConfidenceMeter`, `ImageUploadExtractor`, `AuthProvider`)
 - `src/config/` — Matching weights/thresholds and Firebase client config
-- `src/services/` — Gemini, Storage, Token Verification, Dual-Mode Data Client, and Local Sandbox Store
-- `src/utils/` — Scoring, validation, and AES-256-GCM clue sealing helpers
+- `src/hooks/` — Shared client form hooks (`useReportDraft` for draft persistence & timezone-safe dates)
+- `src/services/` — Gemini AI, Blob/local storage, ID token verification, authoritative Firestore REST loader, and modular `data-client/` (`shared.ts`, `reports.ts`, `verification.ts`)
+- `src/utils/` — Scoring, `scrypt` password hashing, validation/sanitization, rate limiting, structured logging, and AES-256-GCM clue sealing
 - `firestore.rules` — Owner-isolated and finder-gated Firestore Security Rules
 - `PRD.md` — Locked Product Requirements Document
 

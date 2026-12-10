@@ -1,3 +1,7 @@
+/**
+ * Server-side Gemini AI client for Oops! Found It: visual attribute extraction,
+ * hybrid match reasoning, privacy-preserving verification questions, and advisory evaluation.
+ */
 import fs from "node:fs/promises";
 import path from "node:path";
 import { GoogleGenAI } from "@google/genai";
@@ -194,7 +198,7 @@ export async function evaluateMatchWithGemini(
   }
 
   try {
-    const prompt = `You are The Lost & Found Detective AI matching engine. Compare this Lost report and Found report using their real metadata and visual attributes. Never invent facts not present below.
+    const prompt = `You are the Oops! Found It AI matching engine. Compare this Lost report and Found report using their real metadata and visual attributes. Never invent facts not present below.
 
 LOST REPORT:
 - Title: ${lost.title}

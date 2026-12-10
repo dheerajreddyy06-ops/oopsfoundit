@@ -1,3 +1,7 @@
+/**
+ * Server-side caller authentication for API routes: verifies Firebase ID tokens
+ * via Google RS256 public keys (no Admin secret required) or gated Demo Sandbox headers.
+ */
 import crypto from "node:crypto";
 import type { NextRequest } from "next/server";
 
