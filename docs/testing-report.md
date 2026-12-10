@@ -8,11 +8,11 @@
 ## 1. Automated Unit, Business-Logic & Security Tests
 
 **Command:** `npm run test:coverage` (`node --test --experimental-test-coverage tests/*.test.mjs`)  
-**Result:** **28 consolidated suites/tests executed · 28 passed · 0 failed · 0 skipped** (`631.59ms` total coverage run)
+**Result:** **29 consolidated suites/tests executed · 29 passed · 0 failed · 0 skipped** (`739.96ms` total coverage run)
 
 | Suite File | Cases Verified | Focus Areas |
 |---|---|---|
-| `tests/business-logic.test.mjs` | 11 tests | Tokenization/stop-word filtering, substring stem overlap, missing visual fallback multiplier, `"Other"` category scoring, monotonic timeline decay, 5-factor separation, $O(n)$ constant per-pair efficiency (`250` vs `1,500` batches), zero-leak verification questions, partial-recall grading, Gemini prompt contracts & validation helpers |
+| `tests/business-logic.test.mjs` | 12 tests | Tokenization/stop-word filtering, substring stem overlap, missing visual fallback multiplier, `"Other"` category scoring, monotonic timeline decay, 5-factor separation, $O(n)$ constant per-pair efficiency (`250` vs `1,500` batches), zero-leak verification questions, partial-recall grading, Gemini prompt contracts, specialist object-recognition normalization (`Phone`/`Apparel`/`Logo`/`Other`) & validation helpers |
 | `tests/security-and-api.test.mjs` | 8 tests | AES-256-GCM tamper checks, `scrypt` & `timingSafeEqual`, SSRF & magic-byte validation, `isValidSandboxUid` & CSRF `validateSameOrigin`, prototype-pollution stripping & trusted IP headers, `guardApiRoute`, live RS256 Firebase JWT verification, `firestore-server` sandbox & REST loaders, mocked AI + deterministic Gemini paths, and direct HTTP testing across **all 9 API routes** (`/api/demo-auth`, `/api/seal-clues`, `/api/upload`, `/api/analyze-image`, `/api/local-media/[filename]`, `/api/match`, `/api/verify/questions`, `/api/verify/evaluate`, `/api/sandbox`) |
 | `tests/sandbox.test.mjs` | 3 tests | Spoofed vs valid PNG magic-byte storage writes, concurrent local DB writes, end-to-end sandbox account, report privacy, matching, `5`-attempt cap, handoff approval & recovery lifecycle |
 | `tests/config-and-ui.test.mjs` | 6 tests | `envInt` / `envFloat` override validation, weight summation & `timeBuckets` monotonicity invariants, Light/Dark theme resolution helpers, `buildSampleFoundCaseInput`, Firebase error formatting, `deriveDemoSecret`, structured PII-safe API logging & owner name redaction |
@@ -47,15 +47,16 @@ Coverage measured via Node's native V8 collector after the final edit (`npm run 
 | `src/services/auth-verify.ts` | **91.81%** | 58.33% | 100.00% | RS256 Firebase JWT verifier & sandbox caller checks |
 | `src/utils/rate-limit.ts` | **91.47%** | 76.67% | 85.71% | Trusted IP, sliding-window rate limit & prototype-safe JSON |
 | `src/app/api/verify/questions/route.ts` | **86.84%** | 66.67% | 50.00% | Cached & generated verification questions route |
-| `src/app/api/analyze-image/route.ts` | **85.92%** | 81.82% | 50.00% | Vision attribute extraction route |
+| `src/app/api/analyze-image/route.ts` | **89.01%** | 84.62% | 50.00% | Vision attribute extraction & `INVALID_IMAGE` route |
 | `src/app/api/match/route.ts` | **85.59%** | 56.67% | 58.33% | Candidate ranking & Gemini match evaluation route |
 | `src/services/storage.ts` | **81.40%** | 50.00% | 100.00% | Local upload path; cloud `@vercel/blob` branch skipped locally |
-| `src/services/gemini.ts` | **79.26%** | 60.00% | 100.00% | Gemini Vision, hybrid scoring & verification fallbacks |
+| `src/services/gemini.ts` | **78.72%** | 62.71% | 100.00% | Gemini Vision, hybrid scoring & verification fallbacks |
+| `src/services/image-analysis-mapper.ts` | **77.72%** | 51.35% | 85.00% | Object classification normalizer & Firestore mapper |
 | `src/app/api/sandbox/route.ts` | **78.81%** | 57.14% | 100.00% | Sandbox GET/POST/PATCH HTTP route handler |
 | `src/app/api/upload/route.ts` | **77.03%** | 42.86% | 50.00% | Image upload endpoint (`400` spoofed content & `200` upload) |
 | `src/app/api/verify/evaluate/route.ts` | **70.89%** | 37.50% | 66.67% | Server clue unsealing & advisory verification route |
 | `tests/ts-loader.mjs` | **97.62%** | 91.67% | 100.00% | TypeScript & `next/server` test loader helper |
-| **All Exercised Files Total** | **92.46%** | **74.30%** | **91.67%** | Across all 30 instrumented route, service, config & utility files |
+| **All Exercised Files Total** | **91.19%** | **72.71%** | **90.96%** | Across all 31 instrumented route, service, config & utility files |
 
 ### Modules Outside Unit V8 Instrumentation
 - **React Client Pages & UI Components (`src/app/**/*.tsx`, `src/components/**/*.tsx`):** Verified against a live `next start` production build using Playwright interactive E2E journeys and `axe-core` WCAG 2.1 AA audits across desktop (`1440px`) and mobile (`390px`) in both Light and Dark themes.

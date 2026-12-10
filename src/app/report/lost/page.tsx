@@ -24,7 +24,7 @@ import {
   createReportAndRunMatching,
   listPublicReports,
 } from "@/services/data-client";
-import type { ItemReport } from "@/types";
+import type { ItemCategory, ItemReport } from "@/types";
 import { toSafeIsoDate } from "@/utils/validation";
 
 const DRAFT_KEY = "lfd_draft_lost_v1";
@@ -63,6 +63,19 @@ export default function ReportLostPage() {
   const [error, setError] = useState<string | null>(null);
   const [existingFound, setExistingFound] = useState<ItemReport[]>([]);
   const submitting = submitStage !== "idle";
+
+  function applyImageSuggestions(
+    patch: { title?: string; description?: string; category?: ItemCategory },
+    forceOverwrite = false
+  ) {
+    if (patch.category) setCategory(patch.category);
+    if (patch.title && (forceOverwrite || !title.trim())) {
+      setTitle(patch.title);
+    }
+    if (patch.description && (forceOverwrite || !description.trim())) {
+      setDescription(patch.description);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -288,6 +301,7 @@ export default function ReportLostPage() {
               onImageChange={setImageUrl}
               onAttributesChange={setAttributes}
               onSuggestedCategory={setCategory}
+              onApplySuggestions={applyImageSuggestions}
               onBusyChange={setMediaBusy}
             />
 

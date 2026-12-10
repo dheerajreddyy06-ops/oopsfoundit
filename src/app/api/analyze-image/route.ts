@@ -48,6 +48,25 @@ export async function POST(req: NextRequest) {
     }
 
     const result = await analyzeItemImage(imageInput, body.mimeType);
+    if (result.validationError) {
+      logApiEvent({
+        route: API_ENDPOINTS.analyzeImage,
+        requestId,
+        uid: caller!.uid,
+        status: 400,
+        latencyMs: Date.now() - startedAt,
+        meta: { errorCode: result.validationError.code },
+      });
+      return NextResponse.json(
+        {
+          error: result.validationError.message,
+          code: result.validationError.code,
+          detectedObjects: [{ error: result.validationError }],
+        },
+        noStoreInit(400)
+      );
+    }
+
     logApiEvent({
       route: API_ENDPOINTS.analyzeImage,
       requestId,
@@ -55,6 +74,7 @@ export async function POST(req: NextRequest) {
       status: 200,
       latencyMs: Date.now() - startedAt,
       mode: result.attributes.extractionMode,
+      meta: { objectCount: result.detectedObjects.length },
     });
     return NextResponse.json(result, noStoreInit(200));
   } catch {

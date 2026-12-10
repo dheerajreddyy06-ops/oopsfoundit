@@ -7,11 +7,11 @@
 ```
 Browser UI (Full-width App Router pages, Light/Dark Themes, WCAG 2.1 AA)
   ├── src/components/layout/ -> Navbar, BrandLogo, ThemeProvider, AuthProvider
-  ├── src/components/report/ -> ReportDetailsFields, ImageUploadExtractor, CaseCard, ClaimModal
+  ├── src/components/report/ -> ReportDetailsFields, ImageUploadExtractor, DetectedObjectsPanel, CaseCard, ClaimModal
   ├── / (Editorial overview + recent posts)
   ├── /auth (Email/Password, Google Sign-In, gated Demo Personas)
   ├── /explore (Live <search> filter, CaseCard articles, ClaimModal focus-trapped dialog)
-  ├── /report/lost & /report/found (ImageUploadExtractor + VisualAttributesEditor + ReportDetailsFields)
+  ├── /report/lost & /report/found (Photo upload -> AI object recognition & form auto-fill + clues)
   ├── /dashboard -> src/components/dashboard/ (DashboardStats, MatchListCard, NotificationsPanel)
   └── /matches/[id] -> src/components/matches/ (RecoveryStepper, ClaimantVerificationCard, FinderReviewCard, RecoveryPassView)
           │

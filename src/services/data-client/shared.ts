@@ -19,6 +19,7 @@ import {
 import { getFirebaseDb, isFirebaseConfigured } from "@/config/firebase-client";
 import { API_ENDPOINTS, FIELD_LIMITS } from "@/config/limits";
 import type {
+  DetectedImageObject,
   ExtractedAttributes,
   ItemCategory,
   ItemReport,
@@ -185,7 +186,13 @@ export async function uploadImageFile(
 export async function analyzeUploadedImage(
   session: CallerSession,
   imageUrl: string
-): Promise<{ suggestedCategory: ItemCategory; attributes: ExtractedAttributes }> {
+): Promise<{
+  suggestedCategory: ItemCategory;
+  suggestedTitle: string;
+  suggestedDescription: string;
+  attributes: ExtractedAttributes;
+  detectedObjects: DetectedImageObject[];
+}> {
   const headers = await buildAuthHeaders(session);
   const res = await fetch(API_ENDPOINTS.analyzeImage, {
     method: "POST",
@@ -194,7 +201,10 @@ export async function analyzeUploadedImage(
   });
   const data = (await res.json()) as {
     suggestedCategory?: ItemCategory;
+    suggestedTitle?: string;
+    suggestedDescription?: string;
     attributes?: ExtractedAttributes;
+    detectedObjects?: DetectedImageObject[];
     error?: string;
   };
   if (!res.ok || !data.attributes) {
@@ -202,7 +212,10 @@ export async function analyzeUploadedImage(
   }
   return {
     suggestedCategory: data.suggestedCategory || "Other",
+    suggestedTitle: data.suggestedTitle || "",
+    suggestedDescription: data.suggestedDescription || "",
     attributes: data.attributes,
+    detectedObjects: Array.isArray(data.detectedObjects) ? data.detectedObjects : [],
   };
 }
 

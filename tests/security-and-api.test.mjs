@@ -778,6 +778,8 @@ test("gemini helpers parse fenced JSON safely and run both AI-mocked & determini
   try {
     const parsed = parseGeminiJson('```json\n{"ok":true,"score":0.88}\n```');
     assert.deepEqual(parsed, { ok: true, score: 0.88 });
+    const preambleParsed = parseGeminiJson('Detected objects:\n[{"object_type":"Phone","identified_name":"Pixel 9"}]');
+    assert.equal(Array.isArray(preambleParsed) && preambleParsed[0]?.object_type, "Phone");
     assert.equal(parseGeminiJson("not json"), null);
 
     const imgFallback = await analyzeItemImage("https://private-untrusted.example/img.png");
@@ -833,18 +835,37 @@ test("gemini helpers parse fenced JSON safely and run both AI-mocked & determini
     try {
       let callIndex = 0;
       const payloads = [
-        {
-          suggestedCategory: "Wallets & Bags",
-          colors: ["Brown"],
-          material: "Leather",
-          brandOrModel: "Fossil",
-          distinguishingMarks: ["Brass clasp"],
-          summary: "Brown leather bifold wallet with brass clasp.",
-        },
+        [
+          {
+            object_type: "Apparel",
+            identified_name: "Navy Nike Hoodie",
+            attributes: {
+              type: "Hoodie",
+              material: "[MATERIAL]",
+              primary_colors: ["Navy", "White"],
+              brand: "Nike",
+              visible_logo: "White embroidered Swoosh on chest",
+              pattern: "Solid",
+              style_details: "Drawstring hood with kangaroo pocket",
+            },
+          },
+          {
+            object_type: "Logo",
+            identified_name: "Nike",
+            attributes: {
+              brand_name: "Nike",
+              logo_type: "symbol",
+              visual_description: "Curved white check swoosh embroidery",
+              dominant_colors: ["White"],
+              text: "[VISIBLE_TEXT]",
+              tagline: "[TAGLINE]",
+            },
+          },
+        ],
         {
           visualScore: 0.92,
           descriptionScore: 0.88,
-          explanation: "Strong visual match between Brown Fossil leather wallets.",
+          explanation: "Strong visual match between Navy Nike hoodies.",
         },
         {
           questions: ["What two letters are stamped on the interior flap?"],
@@ -873,7 +894,12 @@ test("gemini helpers parse fenced JSON safely and run both AI-mocked & determini
       ]).toString("base64")}`;
       const aiImg = await analyzeItemImage(tinyPngDataUrl, "image/png");
       assert.equal(aiImg.attributes.extractionMode, "gemini-ai");
-      assert.equal(aiImg.suggestedCategory, "Wallets & Bags");
+      assert.equal(aiImg.suggestedCategory, "Clothing");
+      assert.equal(aiImg.suggestedTitle, "Navy Nike Hoodie");
+      assert.equal(aiImg.attributes.material, "");
+      assert.equal(aiImg.detectedObjects.length, 2);
+      assert.equal(aiImg.detectedObjects[0].object_type, "Apparel");
+      assert.equal(aiImg.detectedObjects[1].object_type, "Logo");
 
       const aiMatch = await evaluateMatchWithGemini(fakeReport, fakeReport, {
         visual: 0.8,
@@ -1079,6 +1105,55 @@ test("HTTP route handlers enforce auth, validation, magic bytes, SSRF & Cache-Co
     );
     assert.equal(analyze200.status, 200);
     assert.match(analyze200.headers.get("cache-control") || "", /no-store/);
+
+    // Specialist INVALID_IMAGE validation error must yield 400
+    process.env.GEMINI_API_KEY = "unit-test-invalid-image-key";
+    const origFetchInvalid = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("generativelanguage.googleapis.com")) {
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify([
+                        {
+                          error: {
+                            code: "INVALID_IMAGE",
+                            message: "The supplied input is not a valid or readable image.",
+                          },
+                        },
+                      ]),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      throw new Error(`Unexpected URL: ${String(url)}`);
+    };
+    try {
+      const analyzeInvalid = await analyzeImageRoute.POST(
+        makeNextRequest(API_ENDPOINTS.analyzeImage, {
+          headers: {
+            "x-sandbox-uid": "demo-finder-maya",
+            "x-vercel-forwarded-for": "198.51.100.365",
+          },
+          body: { base64Data: tinyPngB64, mimeType: "image/png" },
+        })
+      );
+      assert.equal(analyzeInvalid.status, 400);
+      const invJson = await analyzeInvalid.json();
+      assert.equal(invJson.code, "INVALID_IMAGE");
+    } finally {
+      globalThis.fetch = origFetchInvalid;
+      delete process.env.GEMINI_API_KEY;
+    }
 
     // 5. /api/local-media/[filename] rejects traversal, SVG, missing files, and serves real PNG
     const traversalRes = await localMediaRoute.GET(

@@ -47,6 +47,8 @@ export const FIELD_LIMITS = {
   geminiMaxColors: 4,
   geminiMaxMarks: 5,
   maxRawCluesScan: 15,
+  maxDetectedObjects: 6,
+  detectedFieldLength: 200,
 } as const;
 
 export const API_PAYLOAD_LIMITS = {

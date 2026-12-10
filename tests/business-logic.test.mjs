@@ -39,6 +39,9 @@ const {
 const { generateVerificationQuestions } = await import(
   srcUrl("src/services/gemini.ts")
 );
+const { deriveAnalysisFromDetectedObjects, normalizeDetectedObjects } = await import(
+  srcUrl("src/services/image-analysis-mapper.ts")
+);
 
 function makeReport(overrides = {}) {
   return {
@@ -417,7 +420,9 @@ test("Verification question generation never leaks secret answers and Gemini pro
   const lost = makeSampleReport(0, "lost");
   const found = makeSampleReport(5, "found");
   const sub = computeDeterministicSubScores(lost, found);
-  assert.match(buildImageAnalysisPrompt(), /suggestedCategory/);
+  assert.match(buildImageAnalysisPrompt(), /object_type/);
+  assert.match(buildImageAnalysisPrompt(), /INVALID_IMAGE/);
+  assert.match(buildImageAnalysisPrompt(), /\[MATERIAL\]/);
   assert.match(buildMatchEvaluationPrompt(lost, found, sub), /LOST REPORT:/);
   assert.match(
     buildQuestionGenerationPrompt(
@@ -435,4 +440,78 @@ test("Verification question generation never leaks secret answers and Gemini pro
     ),
     /ADVISORY ownership verification/i
   );
+});
+
+test("Image analysis specialist normalizes Phone/Apparel/Logo/Other, deduplicates & preserves placeholders without inventing specs", () => {
+  const errCheck = normalizeDetectedObjects([
+    { error: { code: "INVALID_IMAGE", message: "Corrupted payload" } },
+  ]);
+  assert.equal(errCheck.validationError?.code, "INVALID_IMAGE");
+  assert.equal(errCheck.objects.length, 0);
+
+  const normalized = normalizeDetectedObjects([
+    {
+      object_type: "Phone",
+      identified_name: "Apple iPhone 15 Pro",
+      attributes: {
+        brand: "Apple",
+        model: "iPhone 15 Pro",
+        operating_system: "iOS",
+      },
+    },
+    {
+      object_type: "Phone",
+      identified_name: "Apple iPhone 15 Pro",
+      attributes: { brand: "Apple", model: "iPhone 15 Pro" },
+    },
+    {
+      object_type: "Apparel",
+      identified_name: "Black Hoodie",
+      attributes: {
+        type: "Hoodie",
+        material: "[MATERIAL]",
+        primary_colors: ["Black"],
+        brand: "[BRAND]",
+        visible_logo: "Small white chest emblem",
+      },
+    },
+    {
+      object_type: "Logo",
+      identified_name: "[BRAND_OR_PLACEHOLDER]",
+      attributes: {
+        brand_name: "[BRAND_NAME]",
+        logo_type: "symbol",
+        visual_description: "Minimal geometric mountain mark",
+        dominant_colors: ["White"],
+        text: "[VISIBLE_TEXT]",
+      },
+    },
+  ]);
+
+  assert.equal(normalized.validationError, undefined);
+  // Duplicate Phone object must be removed
+  assert.equal(normalized.objects.length, 3);
+  const phone = normalized.objects[0];
+  assert.equal(phone.object_type, "Phone");
+  assert.equal(phone.attributes.processor, "[PROCESSOR]");
+  assert.equal(phone.attributes.storage, "[STORAGE]");
+  assert.equal(phone.attributes.screen_size, "[SCREEN_SIZE]");
+
+  const hoodie = normalized.objects[1];
+  assert.equal(hoodie.object_type, "Apparel");
+  assert.equal(hoodie.attributes.material, "[MATERIAL]");
+  assert.equal(hoodie.attributes.brand, "[BRAND]");
+
+  // Firestore projection strips uppercase placeholders so unverified specs aren't searched/indexed as facts
+  const mappedPhoneFirst = deriveAnalysisFromDetectedObjects(normalized.objects, "gemini-ai");
+  assert.equal(mappedPhoneFirst.suggestedCategory, "Electronics");
+  assert.equal(mappedPhoneFirst.suggestedTitle, "Apple iPhone 15 Pro");
+  assert.equal(mappedPhoneFirst.attributes.material, "");
+  assert.match(mappedPhoneFirst.attributes.brandOrModel, /Apple/);
+
+  const apparelOnly = deriveAnalysisFromDetectedObjects([hoodie], "gemini-ai");
+  assert.equal(apparelOnly.suggestedCategory, "Clothing");
+  assert.equal(apparelOnly.attributes.brandOrModel, "");
+  assert.equal(apparelOnly.attributes.material, "");
+  assert.deepEqual(apparelOnly.attributes.colors, ["Black"]);
 });

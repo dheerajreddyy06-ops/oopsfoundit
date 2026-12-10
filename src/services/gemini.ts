@@ -6,7 +6,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { GoogleGenAI } from "@google/genai";
-import { API_ENDPOINTS, FIELD_LIMITS, SECURITY_LIMITS } from "@/config/limits";
+import { API_ENDPOINTS, SECURITY_LIMITS } from "@/config/limits";
 import {
   ALLOWED_IMAGE_MIMES,
   DEFAULT_GEMINI_MODEL,
@@ -19,11 +19,14 @@ import {
   buildMatchEvaluationPrompt,
   buildQuestionGenerationPrompt,
 } from "@/services/gemini-prompts";
+import {
+  deriveAnalysisFromDetectedObjects,
+  normalizeDetectedObjects,
+  type MappedImageAnalysis,
+} from "@/services/image-analysis-mapper";
 import { getLocalUploadsDir } from "@/services/storage";
 import type {
   AdvisoryEvaluation,
-  ExtractedAttributes,
-  ItemCategory,
   ItemReport,
   MatchingMode,
   PrivateClue,
@@ -34,7 +37,6 @@ import {
   computeWeightedScore,
   evaluateAnswersFallback,
 } from "@/utils/scoring";
-import { normalizeCategory } from "@/utils/validation";
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -55,14 +57,29 @@ export function parseGeminiJson<T>(rawText: string | undefined): T | null {
   try {
     return JSON.parse(cleaned) as T;
   } catch {
-    return null;
+    const firstArr = cleaned.indexOf("[");
+    const lastArr = cleaned.lastIndexOf("]");
+    const firstObj = cleaned.indexOf("{");
+    const lastObj = cleaned.lastIndexOf("}");
+    const useArray =
+      firstArr !== -1 &&
+      lastArr > firstArr &&
+      (firstObj === -1 || firstArr < firstObj);
+    const slice = useArray
+      ? cleaned.slice(firstArr, lastArr + 1)
+      : firstObj !== -1 && lastObj > firstObj
+        ? cleaned.slice(firstObj, lastObj + 1)
+        : "";
+    if (!slice) return null;
+    try {
+      return JSON.parse(slice) as T;
+    } catch {
+      return null;
+    }
   }
 }
 
-export interface ImageAnalysisResult {
-  suggestedCategory: ItemCategory;
-  attributes: ExtractedAttributes;
-}
+export type ImageAnalysisResult = MappedImageAnalysis;
 
 async function resolveImagePayload(
   imageInput: string,
@@ -126,6 +143,9 @@ export async function analyzeItemImage(
   if (!ai) {
     return {
       suggestedCategory: "Other",
+      suggestedTitle: "",
+      suggestedDescription: "",
+      detectedObjects: [],
       attributes: {
         colors: [],
         material: "",
@@ -158,41 +178,35 @@ export async function analyzeItemImage(
       config: { responseMimeType: "application/json" },
     });
 
-    const parsed = parseGeminiJson<{
-      suggestedCategory?: string;
-      colors?: string[];
-      material?: string;
-      brandOrModel?: string;
-      distinguishingMarks?: string[];
-      summary?: string;
-    }>(response.text);
-
+    const parsed = parseGeminiJson<unknown>(response.text);
     if (!parsed) throw new Error("Gemini returned unparseable attribute JSON.");
 
-    return {
-      suggestedCategory: normalizeCategory(parsed.suggestedCategory),
-      attributes: {
-        colors: Array.isArray(parsed.colors)
-          ? parsed.colors.map(String).slice(0, FIELD_LIMITS.geminiMaxColors)
-          : [],
-        material: typeof parsed.material === "string" ? parsed.material : "",
-        brandOrModel:
-          typeof parsed.brandOrModel === "string" ? parsed.brandOrModel : "",
-        distinguishingMarks: Array.isArray(parsed.distinguishingMarks)
-          ? parsed.distinguishingMarks
-              .map(String)
-              .slice(0, FIELD_LIMITS.geminiMaxMarks)
-          : [],
-        summary:
-          typeof parsed.summary === "string"
-            ? parsed.summary
-            : "Visual attributes extracted by Gemini.",
-        extractionMode: "gemini-ai",
-      },
-    };
+    const normalized = normalizeDetectedObjects(parsed);
+    if (normalized.validationError) {
+      return {
+        suggestedCategory: "Other",
+        suggestedTitle: "",
+        suggestedDescription: "",
+        detectedObjects: [],
+        validationError: normalized.validationError,
+        attributes: {
+          colors: [],
+          material: "",
+          brandOrModel: "",
+          distinguishingMarks: [],
+          summary: normalized.validationError.message,
+          extractionMode: "deterministic-fallback",
+        },
+      };
+    }
+
+    return deriveAnalysisFromDetectedObjects(normalized.objects, "gemini-ai");
   } catch {
     return {
       suggestedCategory: "Other",
+      suggestedTitle: "",
+      suggestedDescription: "",
+      detectedObjects: [],
       attributes: {
         colors: [],
         material: "",

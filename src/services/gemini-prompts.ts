@@ -3,19 +3,40 @@
  * Structured prompt builders for Gemini visual attribute extraction, hybrid match
  * evaluation, non-leaking verification question generation, and answer grading.
  */
-import { ITEM_CATEGORIES } from "@/config/matching";
+import { FIELD_LIMITS } from "@/config/limits";
 import type { ItemReport, PrivateClue, SubScores } from "@/types";
 
 export function buildImageAnalysisPrompt(): string {
-  return `Analyze this lost-or-found item photograph. Return ONLY valid JSON with these exact keys:
-{
-  "suggestedCategory": one of ${JSON.stringify(ITEM_CATEGORIES)},
-  "colors": array of 1-3 primary color strings,
-  "material": short string (e.g. "Matte plastic and leatherette", "Canvas"),
-  "brandOrModel": short string (e.g. "Sony WH-1000XM5", "Apple AirPods", or "Unknown"),
-  "distinguishingMarks": array of 0-4 concise visible clues (stickers, scuffs, charms, patterns),
-  "summary": 1-2 sentence objective visual description suitable for lost-and-found matching
-}`;
+  return `You are an AI Image Analysis Specialist responsible for identifying objects in uploaded Lost & Found images and extracting accurate, verifiable information about them.
+
+Analyze the supplied image and identify up to ${FIELD_LIMITS.maxDetectedObjects} clearly visible primary subjects without duplicating the same physical object. Do not use any filename or external text as visual evidence.
+
+Classify each detected subject into EXACTLY ONE of:
+- "Phone"
+- "Apparel"
+- "Logo"
+- "Other"
+
+Factual verification & placeholder rules:
+1. Report only details supported by clear visual evidence in the image. Never fabricate technical specs, fabric composition, dates, materials, or brand associations.
+2. Preserve exact capitalization and spelling of clearly visible brands/models.
+3. For Phone: extract brand, model, and only verifiable details from visible design/model markings; never guess technical specs from appearance alone.
+4. For Apparel: describe visible garment type, colors, visible brand/logo/pattern/silhouette/construction details; never guess fabric composition from looks — use "[MATERIAL]" when unverified.
+5. For Logo: distinguish clearly readable text from inferred identity; do not identify a company solely from a vaguely similar symbol.
+6. Whenever any attribute cannot be confidently verified from the image, insert the exact uppercase placeholder instead of guessing or omitting keys:
+   [BRAND], [MODEL], [SCREEN_SIZE], [PROCESSOR], [STORAGE], [CAMERA_SPECS], [RELEASE_YEAR], [OPERATING_SYSTEM], [MATERIAL], [LOGO_DESCRIPTION], [PATTERN], [STYLE_DETAILS], [BRAND_NAME], [LOGO_TYPE], [DESCRIPTION], [COLOR], [VISIBLE_TEXT], [TAGLINE], [OBJECT_NAME], [CATEGORY], [NAME_OR_PLACEHOLDER], [UNKNOWN].
+7. If the image is corrupted, blank, or unreadable as a valid photo, return ONLY:
+[{"error":{"code":"INVALID_IMAGE","message":"The supplied input is not a valid or readable image."}}]
+
+Return EXCLUSIVELY a raw valid JSON array (no markdown fences, no commentary, <= 200 words per object) matching these schemas:
+- Phone:
+{"object_type":"Phone","identified_name":"[NAME_OR_PLACEHOLDER]","attributes":{"brand":"[BRAND]","model":"[MODEL]","screen_size":"[SCREEN_SIZE]","processor":"[PROCESSOR]","storage":"[STORAGE]","rear_camera":"[CAMERA_SPECS]","front_camera":"[CAMERA_SPECS]","release_year":"[RELEASE_YEAR]","operating_system":"[OPERATING_SYSTEM]"}}
+- Apparel:
+{"object_type":"Apparel","identified_name":"[NAME_OR_PLACEHOLDER]","attributes":{"type":"[UNKNOWN]","material":"[MATERIAL]","primary_colors":["[COLOR]"],"brand":"[BRAND]","visible_logo":"[LOGO_DESCRIPTION]","pattern":"[PATTERN]","style_details":"[STYLE_DETAILS]"}}
+- Logo:
+{"object_type":"Logo","identified_name":"[BRAND_NAME]","attributes":{"brand_name":"[BRAND_NAME]","logo_type":"[LOGO_TYPE]","visual_description":"[DESCRIPTION]","dominant_colors":["[COLOR]"],"text":"[VISIBLE_TEXT]","tagline":"[TAGLINE]"}}
+- Other:
+{"object_type":"Other","identified_name":"[OBJECT_NAME]","attributes":{"category":"[CATEGORY]","description":"[DESCRIPTION]","primary_colors":["[COLOR]"],"material":"[MATERIAL]","visible_text":"[TEXT]"}}`;
 }
 
 export function buildMatchEvaluationPrompt(

@@ -41,6 +41,76 @@ export interface UserProfile {
   createdAt: string;
 }
 
+export type DetectedObjectType = "Phone" | "Apparel" | "Logo" | "Other";
+
+export interface PhoneObjectAttributes {
+  brand: string;
+  model: string;
+  screen_size: string;
+  processor: string;
+  storage: string;
+  rear_camera: string;
+  front_camera: string;
+  release_year: string;
+  operating_system: string;
+}
+
+export interface ApparelObjectAttributes {
+  type: string;
+  material: string;
+  primary_colors: string[];
+  brand: string;
+  visible_logo: string;
+  pattern: string;
+  style_details: string;
+}
+
+export interface LogoObjectAttributes {
+  brand_name: string;
+  logo_type: string;
+  visual_description: string;
+  dominant_colors: string[];
+  text: string;
+  tagline: string;
+}
+
+export interface OtherObjectAttributes {
+  category: string;
+  description: string;
+  primary_colors: string[];
+  material: string;
+  visible_text: string;
+}
+
+export type DetectedImageObject =
+  | {
+      object_type: "Phone";
+      identified_name: string;
+      attributes: PhoneObjectAttributes;
+    }
+  | {
+      object_type: "Apparel";
+      identified_name: string;
+      attributes: ApparelObjectAttributes;
+    }
+  | {
+      object_type: "Logo";
+      identified_name: string;
+      attributes: LogoObjectAttributes;
+    }
+  | {
+      object_type: "Other";
+      identified_name: string;
+      attributes: OtherObjectAttributes;
+    };
+
+export interface ImageValidationErrorItem {
+  error: {
+    code: "INVALID_IMAGE";
+    message: string;
+  };
+}
+
 export interface ExtractedAttributes {
   colors: string[];
   material: string;

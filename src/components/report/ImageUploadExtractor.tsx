@@ -9,12 +9,17 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/components/layout/AuthProvider";
+import { DetectedObjectsPanel } from "@/components/report/DetectedObjectsPanel";
 import { VisualAttributesEditor } from "@/components/report/VisualAttributesEditor";
 import {
   analyzeUploadedImage,
   uploadImageFile,
 } from "@/services/data-client";
-import type { ExtractedAttributes, ItemCategory } from "@/types";
+import type {
+  DetectedImageObject,
+  ExtractedAttributes,
+  ItemCategory,
+} from "@/types";
 
 interface ImageUploadExtractorProps {
   imageUrl: string | null;
@@ -22,6 +27,10 @@ interface ImageUploadExtractorProps {
   onImageChange: (url: string | null) => void;
   onAttributesChange: (attrs: ExtractedAttributes) => void;
   onSuggestedCategory?: (cat: ItemCategory) => void;
+  onApplySuggestions?: (
+    patch: { title?: string; description?: string; category?: ItemCategory },
+    forceOverwrite?: boolean
+  ) => void;
   onBusyChange?: (busy: boolean) => void;
 }
 
@@ -31,6 +40,7 @@ export function ImageUploadExtractor({
   onImageChange,
   onAttributesChange,
   onSuggestedCategory,
+  onApplySuggestions,
   onBusyChange,
 }: ImageUploadExtractorProps) {
   const { getCallerSession } = useAuth();
@@ -43,6 +53,12 @@ export function ImageUploadExtractor({
   const [isDragging, setIsDragging] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [detectedObjects, setDetectedObjects] = useState<DetectedImageObject[]>([]);
+  const [aiSuggestion, setAiSuggestion] = useState<{
+    title: string;
+    description: string;
+    category: ItemCategory;
+  }>({ title: "", description: "", category: "Other" });
 
   useEffect(() => {
     onBusyChange?.(uploading || analyzing);
@@ -84,10 +100,29 @@ export function ImageUploadExtractor({
       setUploading(false);
 
       setAnalyzing(true);
-      setStatusMessage("Step 2/2: Reading visual clues...");
+      setStatusMessage("Step 2/2: Identifying objects & visual clues...");
       const analysis = await analyzeUploadedImage(session, uploaded.url);
       onAttributesChange(analysis.attributes);
-      if (
+      setDetectedObjects(analysis.detectedObjects);
+      setAiSuggestion({
+        title: analysis.suggestedTitle,
+        description: analysis.suggestedDescription,
+        category: analysis.suggestedCategory,
+      });
+
+      if (onApplySuggestions) {
+        onApplySuggestions(
+          {
+            title: analysis.suggestedTitle || undefined,
+            description: analysis.suggestedDescription || undefined,
+            category:
+              analysis.suggestedCategory && analysis.suggestedCategory !== "Other"
+                ? analysis.suggestedCategory
+                : undefined,
+          },
+          false
+        );
+      } else if (
         onSuggestedCategory &&
         analysis.suggestedCategory &&
         analysis.suggestedCategory !== "Other"
@@ -97,7 +132,9 @@ export function ImageUploadExtractor({
 
       setStatusMessage(
         analysis.attributes.extractionMode === "gemini-ai"
-          ? "Visual details extracted — you can review or edit them below."
+          ? analysis.detectedObjects.length > 0
+            ? `Identified ${analysis.detectedObjects.length} object(s) from your photograph — review verified details below.`
+            : "Visual details extracted — you can review or edit them below."
           : "Photo uploaded. You can optionally add colors or brand details below."
       );
     } catch (err) {
@@ -119,6 +156,8 @@ export function ImageUploadExtractor({
   function handleRemoveImage() {
     onImageChange(null);
     replacePreviewFallback(null);
+    setDetectedObjects([]);
+    setAiSuggestion({ title: "", description: "", category: "Other" });
     setImgLoadFailed(false);
     setStatusMessage(null);
     setError(null);
@@ -240,6 +279,18 @@ export function ImageUploadExtractor({
           <span>{statusMessage}</span>
         </p>
       )}
+
+      <DetectedObjectsPanel
+        objects={detectedObjects}
+        suggestedTitle={aiSuggestion.title}
+        suggestedDescription={aiSuggestion.description}
+        suggestedCategory={aiSuggestion.category}
+        onApplyToForm={
+          onApplySuggestions
+            ? (patch) => onApplySuggestions(patch, true)
+            : undefined
+        }
+      />
 
       <VisualAttributesEditor
         attributes={attributes}
