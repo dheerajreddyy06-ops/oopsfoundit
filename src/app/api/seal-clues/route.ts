@@ -66,14 +66,20 @@ export async function POST(req: NextRequest) {
       verificationQuestions: questions,
       questionMode: mode,
     });
-  } catch {
+  } catch (err) {
+    const isMissingSecret =
+      err instanceof Error &&
+      err.message.startsWith("VERIFICATION_SECRET must be at least");
     const safe = createSafeErrorBody({
       route: "/api/seal-clues",
       requestId,
       uid: caller!.uid,
       startedAt,
-      errorCode: "seal_failed",
-      publicMessage: "Failed to seal verification clues. Please try again.",
+      errorCode: isMissingSecret ? "missing_verification_secret" : "seal_failed",
+      publicMessage: isMissingSecret
+        ? "Deployment configuration incomplete: add VERIFICATION_SECRET (32+ characters) in Vercel Project Settings -> Environment Variables and redeploy."
+        : "Failed to seal verification clues. Please try again.",
+      status: isMissingSecret ? 503 : 500,
     });
     return NextResponse.json(safe.body, { status: safe.status });
   }

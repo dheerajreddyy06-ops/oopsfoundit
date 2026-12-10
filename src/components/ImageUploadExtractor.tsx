@@ -35,6 +35,9 @@ export function ImageUploadExtractor({
 }: ImageUploadExtractorProps) {
   const { getCallerSession } = useAuth();
   const lastFileRef = useRef<File | null>(null);
+  const previewFallbackRef = useRef<string | null>(null);
+  const [previewFallbackUrl, setPreviewFallbackUrl] = useState<string | null>(null);
+  const [imgLoadFailed, setImgLoadFailed] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -57,8 +60,26 @@ export function ImageUploadExtractor({
     onBusyChange?.(uploading || analyzing);
   }, [uploading, analyzing, onBusyChange]);
 
+  useEffect(() => {
+    return () => {
+      if (previewFallbackRef.current) {
+        URL.revokeObjectURL(previewFallbackRef.current);
+      }
+    };
+  }, []);
+
+  function replacePreviewFallback(nextUrl: string | null) {
+    if (previewFallbackRef.current) {
+      URL.revokeObjectURL(previewFallbackRef.current);
+    }
+    previewFallbackRef.current = nextUrl;
+    setPreviewFallbackUrl(nextUrl);
+  }
+
   async function processFile(file: File) {
     lastFileRef.current = file;
+    replacePreviewFallback(URL.createObjectURL(file));
+    setImgLoadFailed(false);
     const session = getCallerSession();
     if (!session) {
       setError("Please sign in first to upload a photograph.");
@@ -109,6 +130,8 @@ export function ImageUploadExtractor({
 
   function handleRemoveImage() {
     onImageChange(null);
+    replacePreviewFallback(null);
+    setImgLoadFailed(false);
     setStatusMessage(null);
     setError(null);
     lastFileRef.current = null;
@@ -203,8 +226,16 @@ export function ImageUploadExtractor({
       ) : (
         <div className="relative rounded-[10px] overflow-hidden border border-[var(--ofi-border)] bg-[var(--ofi-oat-low)]">
           <img
-            src={imageUrl}
+            src={imgLoadFailed && previewFallbackUrl ? previewFallbackUrl : imageUrl}
             alt="Uploaded item preview"
+            onError={() => {
+              if (!imgLoadFailed) {
+                setImgLoadFailed(true);
+                setStatusMessage(
+                  "Showing local photo preview. Add BLOB_READ_WRITE_TOKEN in Vercel Environment Variables so images persist in cloud storage."
+                );
+              }
+            }}
             className="w-full max-h-56 object-contain"
           />
           <button
