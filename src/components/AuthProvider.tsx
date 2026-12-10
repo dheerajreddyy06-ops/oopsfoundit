@@ -23,7 +23,7 @@ import {
   isFirebaseConfigured,
 } from "@/config/firebase-client";
 import {
-  getUserDashboardData,
+  getUnreadNotificationCount,
   upsertUserProfile,
   type CallerSession,
 } from "@/services/data-client";
@@ -43,6 +43,7 @@ interface AuthContextValue {
   demoWorkspaceEnabled: boolean;
   unreadNotifications: number;
   refreshNotifications: () => Promise<void>;
+  setUnreadNotificationsCount: (count: number) => void;
   getCallerSession: () => CallerSession | null;
   signInEmail: (email: string, password: string) => Promise<void>;
   registerEmail: (
@@ -110,8 +111,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     try {
-      const data = await getUserDashboardData(session);
-      const count = data.notifications.filter((n) => !n.read).length;
+      const count = await getUnreadNotificationCount(session);
       setUnreadNotifications(count);
     } catch {
       // Ignore silent polling errors
@@ -416,6 +416,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       demoWorkspaceEnabled,
       unreadNotifications,
       refreshNotifications,
+      setUnreadNotificationsCount: setUnreadNotifications,
       getCallerSession,
       signInEmail,
       registerEmail,

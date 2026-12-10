@@ -41,8 +41,11 @@ export default function ReportFoundPage() {
 
   const [draftRestored, setDraftRestored] = useState(false);
   const [draftLoaded, setDraftLoaded] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [submitStage, setSubmitStage] = useState<"idle" | "saving" | "matching">(
+    "idle"
+  );
   const [error, setError] = useState<string | null>(null);
+  const submitting = submitStage !== "idle";
 
   useEffect(() => {
     try {
@@ -152,21 +155,27 @@ export default function ReportFoundPage() {
     }
 
     setError(null);
-    setSubmitting(true);
+    setSubmitStage("saving");
     try {
-      const { createdMatches } = await createReportAndRunMatching(session, {
-        type: "found",
-        title,
-        category,
-        description,
-        imageUrl,
-        extractedAttributes: attributes,
-        eventDate: new Date(eventDate).toISOString(),
-        locationArea,
-        locationLandmark,
-        clues: validClues,
-        handoffInstructions,
-      });
+      const { createdMatches } = await createReportAndRunMatching(
+        session,
+        {
+          type: "found",
+          title,
+          category,
+          description,
+          imageUrl,
+          extractedAttributes: attributes,
+          eventDate: new Date(eventDate).toISOString(),
+          locationArea,
+          locationLandmark,
+          clues: validClues,
+          handoffInstructions,
+        },
+        {
+          onProgress: (stage) => setSubmitStage(stage),
+        }
+      );
 
       try {
         localStorage.removeItem(DRAFT_KEY);
@@ -184,7 +193,7 @@ export default function ReportFoundPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save your post.");
     } finally {
-      setSubmitting(false);
+      setSubmitStage("idle");
     }
   }
 
@@ -253,10 +262,15 @@ export default function ReportFoundPage() {
         <div className="rounded-xl border border-[#E7E2D8] bg-white p-6 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-[#475569] mb-1">
+              <label
+                htmlFor="found-title"
+                className="block text-xs font-medium text-[#475569] mb-1"
+              >
                 Item Name *
               </label>
               <input
+                id="found-title"
+                name="found-title"
                 type="text"
                 required
                 value={title}
@@ -267,10 +281,15 @@ export default function ReportFoundPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#475569] mb-1">
+              <label
+                htmlFor="found-category"
+                className="block text-xs font-medium text-[#475569] mb-1"
+              >
                 Category *
               </label>
               <select
+                id="found-category"
+                name="found-category"
                 value={category}
                 onChange={(e) => setCategory(e.target.value as ItemCategory)}
                 className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#D97706] focus:outline-none"
@@ -286,10 +305,15 @@ export default function ReportFoundPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-[#475569] mb-1">
+              <label
+                htmlFor="found-location-area"
+                className="block text-xs font-medium text-[#475569] mb-1"
+              >
                 Where did you find it? *
               </label>
               <input
+                id="found-location-area"
+                name="found-location-area"
                 type="text"
                 required
                 value={locationArea}
@@ -300,10 +324,15 @@ export default function ReportFoundPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#475569] mb-1">
+              <label
+                htmlFor="found-location-landmark"
+                className="block text-xs font-medium text-[#475569] mb-1"
+              >
                 Specific spot / landmark (optional)
               </label>
               <input
+                id="found-location-landmark"
+                name="found-location-landmark"
                 type="text"
                 value={locationLandmark}
                 onChange={(e) => setLocationLandmark(e.target.value)}
@@ -314,10 +343,15 @@ export default function ReportFoundPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#475569] mb-1">
+            <label
+              htmlFor="found-event-date"
+              className="block text-xs font-medium text-[#475569] mb-1"
+            >
               Approximate time you found it
             </label>
             <input
+              id="found-event-date"
+              name="found-event-date"
               type="datetime-local"
               required
               value={eventDate}
@@ -327,10 +361,15 @@ export default function ReportFoundPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#475569] mb-1">
+            <label
+              htmlFor="found-description"
+              className="block text-xs font-medium text-[#475569] mb-1"
+            >
               Short Description (keep secret details hidden below) *
             </label>
             <textarea
+              id="found-description"
+              name="found-description"
               required
               rows={3}
               value={description}
@@ -398,10 +437,15 @@ export default function ReportFoundPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-[#475569] mb-1">
+                    <label
+                      htmlFor={`clue-topic-${idx}`}
+                      className="block text-xs font-medium text-[#475569] mb-1"
+                    >
                       Question topic for the owner *
                     </label>
                     <input
+                      id={`clue-topic-${idx}`}
+                      name={`clue-topic-${idx}`}
                       type="text"
                       required
                       value={clue.promptHint}
@@ -413,10 +457,15 @@ export default function ReportFoundPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#475569] mb-1">
+                    <label
+                      htmlFor={`clue-answer-${idx}`}
+                      className="block text-xs font-medium text-[#475569] mb-1"
+                    >
                       Correct answer (hidden from public) *
                     </label>
                     <input
+                      id={`clue-answer-${idx}`}
+                      name={`clue-answer-${idx}`}
                       type="text"
                       required
                       value={clue.expectedDetail}
@@ -433,10 +482,15 @@ export default function ReportFoundPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#475569] mb-1">
+            <label
+              htmlFor="found-handoff-instructions"
+              className="block text-xs font-medium text-[#475569] mb-1"
+            >
               Pickup / contact info (shared ONLY after you approve)
             </label>
             <textarea
+              id="found-handoff-instructions"
+              name="found-handoff-instructions"
               rows={2}
               value={handoffInstructions}
               onChange={(e) => setHandoffInstructions(e.target.value)}
@@ -460,7 +514,11 @@ export default function ReportFoundPage() {
           >
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             <span>
-              {submitting ? "Posting & Scanning..." : "Post Found Item"}
+              {submitStage === "saving"
+                ? "Step 1/2: Saving & Sealing..."
+                : submitStage === "matching"
+                  ? "Step 2/2: Scanning AI Matches..."
+                  : "Post Found Item"}
             </span>
           </button>
         </div>

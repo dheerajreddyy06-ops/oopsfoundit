@@ -92,6 +92,12 @@ export default function MatchDetailPage() {
   }, [getCallerSession, matchId]);
 
   useEffect(() => {
+    setFeedback(null);
+    setError(null);
+    setDecisionNote("");
+  }, [user?.uid]);
+
+  useEffect(() => {
     if (!authLoading) {
       void loadBundle();
     }
@@ -130,6 +136,7 @@ export default function MatchDetailPage() {
           currentMatch,
           foundReport
         );
+        setMatch(currentMatch);
       }
 
       const questionsForSubmit =
@@ -401,11 +408,16 @@ export default function MatchDetailPage() {
 
             {activeQuestions.map((question, idx) => (
               <div key={idx} className="space-y-1.5">
-                <label className="block text-sm font-medium text-[#0F172A]">
+                <label
+                  htmlFor={`verification-answer-${idx}`}
+                  className="block text-sm font-medium text-[#0F172A]"
+                >
                   {activeQuestions.length > 1 ? `${idx + 1}. ` : ""}
                   {question}
                 </label>
                 <input
+                  id={`verification-answer-${idx}`}
+                  name={`verification-answer-${idx}`}
                   type="text"
                   value={answers[idx] || ""}
                   onChange={(e) => {
@@ -519,7 +531,12 @@ export default function MatchDetailPage() {
               </div>
             )}
 
+            <label htmlFor="finder-decision-note" className="sr-only">
+              Optional message for the owner
+            </label>
             <input
+              id="finder-decision-note"
+              name="finder-decision-note"
               type="text"
               value={decisionNote}
               onChange={(e) => setDecisionNote(e.target.value)}

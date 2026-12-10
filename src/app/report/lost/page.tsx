@@ -46,9 +46,12 @@ export default function ReportLostPage() {
 
   const [draftRestored, setDraftRestored] = useState(false);
   const [draftLoaded, setDraftLoaded] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [submitStage, setSubmitStage] = useState<"idle" | "saving" | "matching">(
+    "idle"
+  );
   const [error, setError] = useState<string | null>(null);
   const [existingFound, setExistingFound] = useState<ItemReport[]>([]);
+  const submitting = submitStage !== "idle";
 
   // Restore saved local draft on mount
   useEffect(() => {
@@ -157,19 +160,25 @@ export default function ReportLostPage() {
     }
 
     setError(null);
-    setSubmitting(true);
+    setSubmitStage("saving");
     try {
-      const { createdMatches } = await createReportAndRunMatching(session, {
-        type: "lost",
-        title,
-        category,
-        description,
-        imageUrl,
-        extractedAttributes: attributes,
-        eventDate: new Date(eventDate).toISOString(),
-        locationArea,
-        locationLandmark,
-      });
+      const { createdMatches } = await createReportAndRunMatching(
+        session,
+        {
+          type: "lost",
+          title,
+          category,
+          description,
+          imageUrl,
+          extractedAttributes: attributes,
+          eventDate: new Date(eventDate).toISOString(),
+          locationArea,
+          locationLandmark,
+        },
+        {
+          onProgress: (stage) => setSubmitStage(stage),
+        }
+      );
 
       try {
         localStorage.removeItem(DRAFT_KEY);
@@ -187,7 +196,7 @@ export default function ReportLostPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save your post.");
     } finally {
-      setSubmitting(false);
+      setSubmitStage("idle");
     }
   }
 
@@ -282,7 +291,7 @@ export default function ReportLostPage() {
                   </p>
                 </div>
                 <Link
-                  href="/explore"
+                  href={`/explore?claim=${encodeURIComponent(item.id)}`}
                   className="inline-flex items-center justify-center gap-1 rounded-md bg-[#D97706] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#B45309]"
                 >
                   <ShieldCheck className="h-3 w-3" />
@@ -298,10 +307,15 @@ export default function ReportLostPage() {
         <div className="rounded-xl border border-[#E7E2D8] bg-white p-6 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-[#475569] mb-1">
+              <label
+                htmlFor="lost-title"
+                className="block text-xs font-medium text-[#475569] mb-1"
+              >
                 Item Name *
               </label>
               <input
+                id="lost-title"
+                name="lost-title"
                 type="text"
                 required
                 value={title}
@@ -312,10 +326,15 @@ export default function ReportLostPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#475569] mb-1">
+              <label
+                htmlFor="lost-category"
+                className="block text-xs font-medium text-[#475569] mb-1"
+              >
                 Category *
               </label>
               <select
+                id="lost-category"
+                name="lost-category"
                 value={category}
                 onChange={(e) => setCategory(e.target.value as ItemCategory)}
                 className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#D97706] focus:outline-none"
@@ -331,10 +350,15 @@ export default function ReportLostPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-[#475569] mb-1">
+              <label
+                htmlFor="lost-location-area"
+                className="block text-xs font-medium text-[#475569] mb-1"
+              >
                 Where did you lose it? *
               </label>
               <input
+                id="lost-location-area"
+                name="lost-location-area"
                 type="text"
                 required
                 value={locationArea}
@@ -345,10 +369,15 @@ export default function ReportLostPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#475569] mb-1">
+              <label
+                htmlFor="lost-location-landmark"
+                className="block text-xs font-medium text-[#475569] mb-1"
+              >
                 Specific spot / landmark (optional)
               </label>
               <input
+                id="lost-location-landmark"
+                name="lost-location-landmark"
                 type="text"
                 value={locationLandmark}
                 onChange={(e) => setLocationLandmark(e.target.value)}
@@ -359,10 +388,15 @@ export default function ReportLostPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#475569] mb-1">
+            <label
+              htmlFor="lost-event-date"
+              className="block text-xs font-medium text-[#475569] mb-1"
+            >
               Approximate time you lost it
             </label>
             <input
+              id="lost-event-date"
+              name="lost-event-date"
               type="datetime-local"
               required
               value={eventDate}
@@ -372,10 +406,15 @@ export default function ReportLostPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#475569] mb-1">
+            <label
+              htmlFor="lost-description"
+              className="block text-xs font-medium text-[#475569] mb-1"
+            >
               Short Description *
             </label>
             <textarea
+              id="lost-description"
+              name="lost-description"
               required
               rows={3}
               value={description}
@@ -407,7 +446,13 @@ export default function ReportLostPage() {
             className="inline-flex items-center gap-2 rounded-lg bg-[#D97706] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#B45309] transition-colors cursor-pointer disabled:opacity-60"
           >
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-            <span>{submitting ? "Finding Matches..." : "Post & Find Matches"}</span>
+            <span>
+              {submitStage === "saving"
+                ? "Step 1/2: Saving Post..."
+                : submitStage === "matching"
+                  ? "Step 2/2: Scanning AI Matches..."
+                  : "Post & Find Matches"}
+            </span>
           </button>
         </div>
       </form>

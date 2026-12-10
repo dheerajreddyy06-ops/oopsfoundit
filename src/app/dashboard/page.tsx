@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   Bell,
@@ -79,9 +80,15 @@ function getFriendlyStatus(match: MatchRecord, isFinder: boolean) {
       };
 }
 
-export default function DashboardPage() {
-  const { user, loading: authLoading, getCallerSession, refreshNotifications } =
-    useAuth();
+function DashboardContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const {
+    user,
+    loading: authLoading,
+    getCallerSession,
+    setUnreadNotificationsCount,
+  } = useAuth();
   const [tab, setTab] = useState<DashTab>("matches");
   const [reports, setReports] = useState<ItemReport[]>([]);
   const [matches, setMatches] = useState<MatchRecord[]>([]);
@@ -92,14 +99,18 @@ export default function DashboardPage() {
   const [scanNotice, setScanNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const t = params.get("tab");
+    const t = searchParams.get("tab");
     if (t === "matches" || t === "reports" || t === "notifications") {
       setTab(t);
     } else if (t === "verification") {
       setTab("matches");
     }
-  }, []);
+  }, [searchParams]);
+
+  function selectTab(nextTab: DashTab) {
+    setTab(nextTab);
+    router.replace(`/dashboard?tab=${nextTab}`, { scroll: false });
+  }
 
   const loadData = useCallback(async () => {
     const session = getCallerSession();
@@ -114,7 +125,9 @@ export default function DashboardPage() {
       setReports(data.reports);
       setMatches(data.matches);
       setNotifications(data.notifications);
-      await refreshNotifications();
+      setUnreadNotificationsCount(
+        data.notifications.filter((n) => !n.read).length
+      );
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to load your activity."
@@ -122,7 +135,7 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [getCallerSession, refreshNotifications]);
+  }, [getCallerSession, setUnreadNotificationsCount]);
 
   useEffect(() => {
     if (!authLoading) {
@@ -166,7 +179,7 @@ export default function DashboardPage() {
       const found = await runMatchScanForReport(session, report);
       await loadData();
       if (found.length > 0) {
-        setTab("matches");
+        selectTab("matches");
         setScanNotice(`Found ${found.length} match(es) for ${report.title}!`);
       } else {
         setScanNotice(
@@ -278,7 +291,7 @@ export default function DashboardPage() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setTab(item.id)}
+                  onClick={() => selectTab(item.id)}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                     active
                       ? "bg-[#0F172A] text-white"
@@ -513,58 +526,83 @@ export default function DashboardPage() {
 
         {/* Right Sidebar */}
         <aside className="lg:col-span-4 space-y-5">
-          <div className="rounded-xl border border-[#E7E2D8] bg-white p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-serif text-lg font-semibold text-[#0F172A]">
-                Recent Alerts
-              </h2>
-              {unreadNotifs.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => void handleMarkAllRead()}
-                  className="text-[11px] font-semibold text-[#B45309] cursor-pointer"
-                >
-                  Clear unread
-                </button>
+          {tab !== "notifications" && (
+            <div className="rounded-xl border border-[#E7E2D8] bg-white p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-serif text-lg font-semibold text-[#0F172A]">
+                  Recent Alerts
+                </h2>
+                {unreadNotifs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void handleMarkAllRead()}
+                    className="text-[11px] font-semibold text-[#B45309] cursor-pointer"
+                  >
+                    Clear unread
+                  </button>
+                )}
+              </div>
+              {notifications.length === 0 ? (
+                <p className="text-xs text-[#475569]">No alerts yet.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {notifications.slice(0, 3).map((n) => (
+                    <div
+                      key={n.id}
+                      className="rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] p-3 space-y-1"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        {!n.read && (
+                          <span className="h-2 w-2 rounded-full bg-[#D97706] shrink-0" />
+                        )}
+                        <p className="text-xs font-semibold text-[#0F172A]">
+                          {n.title}
+                        </p>
+                      </div>
+                      <p className="text-[11px] text-[#475569] line-clamp-2">
+                        {n.body}
+                      </p>
+                      {n.relatedMatchId && (
+                        <Link
+                          href={`/matches/${n.relatedMatchId}`}
+                          className="inline-block text-[11px] font-semibold text-[#B45309] hover:underline"
+                        >
+                          Open →
+                        </Link>
+                      )}
+                    </div>
+                  ))}
+                  {notifications.length > 3 && (
+                    <button
+                      type="button"
+                      onClick={() => selectTab("notifications")}
+                      className="w-full text-center text-xs font-semibold text-[#B45309] hover:underline pt-1 cursor-pointer"
+                    >
+                      View all {notifications.length} alerts →
+                    </button>
+                  )}
+                </div>
               )}
             </div>
-            {notifications.length === 0 ? (
-              <p className="text-xs text-[#475569]">No alerts yet.</p>
-            ) : (
-              <div className="space-y-2.5">
-                {notifications.slice(0, 4).map((n) => (
-                  <div
-                    key={n.id}
-                    className="rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] p-3 space-y-1"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      {!n.read && (
-                        <span className="h-2 w-2 rounded-full bg-[#D97706] shrink-0" />
-                      )}
-                      <p className="text-xs font-semibold text-[#0F172A]">
-                        {n.title}
-                      </p>
-                    </div>
-                    <p className="text-[11px] text-[#475569] line-clamp-2">
-                      {n.body}
-                    </p>
-                    {n.relatedMatchId && (
-                      <Link
-                        href={`/matches/${n.relatedMatchId}`}
-                        className="inline-block text-[11px] font-semibold text-[#B45309] hover:underline"
-                      >
-                        Open →
-                      </Link>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          )}
 
           <SampleCaseSeeder onSeeded={loadData} />
         </aside>
       </div>
     </div>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-7xl mx-auto px-4 py-16 flex items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-[#D97706]" />
+        </div>
+      }
+    >
+      <DashboardContent />
+    </Suspense>
   );
 }

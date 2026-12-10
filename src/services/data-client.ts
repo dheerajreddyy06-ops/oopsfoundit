@@ -235,6 +235,25 @@ export async function listPublicReportsPage(
   };
 }
 
+export async function getUnreadNotificationCount(
+  session: CallerSession
+): Promise<number> {
+  if (isFirebaseConfigured()) {
+    const db = getFirebaseDb();
+    if (!db) return 0;
+    const notifSnap = await getDocs(
+      query(collection(db, "notifications"), where("userId", "==", session.uid))
+    );
+    return notifSnap.docs.filter((d) => !d.data().read).length;
+  }
+
+  const headers = await buildAuthHeaders(session);
+  const res = await fetch("/api/sandbox", { headers, cache: "no-store" });
+  if (!res.ok) return 0;
+  const data = (await res.json()) as { notifications?: NotificationItem[] };
+  return (data.notifications || []).filter((n) => !n.read).length;
+}
+
 export async function getUserDashboardData(session: CallerSession): Promise<{
   reports: ItemReport[];
   matches: MatchRecord[];
@@ -244,24 +263,22 @@ export async function getUserDashboardData(session: CallerSession): Promise<{
     const db = getFirebaseDb();
     if (!db) return { reports: [], matches: [], notifications: [] };
 
-    const allReportsSnap = await getDocs(
-      query(collection(db, "reports"), orderBy("createdAt", "desc"), limit(60))
-    );
-    const reports = allReportsSnap.docs.map((d) =>
-      normalizeReport(d.id, d.data())
-    );
-
-    const [lostMatchesSnap, foundMatchesSnap, notifSnap] = await Promise.all([
-      getDocs(
-        query(collection(db, "matches"), where("lostOwnerId", "==", session.uid))
-      ),
-      getDocs(
-        query(collection(db, "matches"), where("foundOwnerId", "==", session.uid))
-      ),
-      getDocs(
-        query(collection(db, "notifications"), where("userId", "==", session.uid))
-      ),
-    ]);
+    // Single-field where queries + scoped counterparty doc lookups avoid composite indexes and global scans
+    const [myReportsSnap, lostMatchesSnap, foundMatchesSnap, notifSnap] =
+      await Promise.all([
+        getDocs(
+          query(collection(db, "reports"), where("ownerId", "==", session.uid))
+        ),
+        getDocs(
+          query(collection(db, "matches"), where("lostOwnerId", "==", session.uid))
+        ),
+        getDocs(
+          query(collection(db, "matches"), where("foundOwnerId", "==", session.uid))
+        ),
+        getDocs(
+          query(collection(db, "notifications"), where("userId", "==", session.uid))
+        ),
+      ]);
 
     const matchMap = new Map<string, MatchRecord>();
     for (const d of [...lostMatchesSnap.docs, ...foundMatchesSnap.docs]) {
@@ -269,6 +286,36 @@ export async function getUserDashboardData(session: CallerSession): Promise<{
     }
     const matches = Array.from(matchMap.values()).sort((a, b) =>
       b.updatedAt.localeCompare(a.updatedAt)
+    );
+
+    const reportMap = new Map<string, ItemReport>();
+    for (const d of myReportsSnap.docs) {
+      reportMap.set(d.id, normalizeReport(d.id, d.data()));
+    }
+
+    const referencedIds = new Set<string>();
+    for (const m of matches) {
+      if (m.lostReportId && !reportMap.has(m.lostReportId)) {
+        referencedIds.add(m.lostReportId);
+      }
+      if (m.foundReportId && !reportMap.has(m.foundReportId)) {
+        referencedIds.add(m.foundReportId);
+      }
+    }
+
+    if (referencedIds.size > 0) {
+      const counterpartySnaps = await Promise.all(
+        Array.from(referencedIds).map((id) => getDoc(doc(db, "reports", id)))
+      );
+      for (const snap of counterpartySnaps) {
+        if (snap.exists()) {
+          reportMap.set(snap.id, normalizeReport(snap.id, snap.data()));
+        }
+      }
+    }
+
+    const reports = Array.from(reportMap.values()).sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt)
     );
 
     const notifications = notifSnap.docs
@@ -607,8 +654,10 @@ export async function claimFoundReportDirectly(
 
 export async function createReportAndRunMatching(
   session: CallerSession,
-  input: CreateReportInput
+  input: CreateReportInput,
+  options?: { onProgress?: (stage: "saving" | "matching") => void }
 ): Promise<{ report: ItemReport; createdMatches: MatchRecord[] }> {
+  options?.onProgress?.("saving");
   const now = new Date().toISOString();
   const reportId = crypto.randomUUID();
   const headers = await buildAuthHeaders(session);
@@ -718,6 +767,7 @@ export async function createReportAndRunMatching(
     }
   }
 
+  options?.onProgress?.("matching");
   const createdMatches = await runMatchScanForReport(session, report);
   return { report, createdMatches };
 }

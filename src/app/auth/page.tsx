@@ -139,10 +139,15 @@ export default function AuthPage() {
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             {mode === "register" && (
               <div>
-                <label className="block text-xs font-medium text-[#475569] mb-1">
+                <label
+                  htmlFor="auth-display-name"
+                  className="block text-xs font-medium text-[#475569] mb-1"
+                >
                   Display Name
                 </label>
                 <input
+                  id="auth-display-name"
+                  name="auth-display-name"
                   type="text"
                   required
                   value={displayName}
@@ -154,10 +159,15 @@ export default function AuthPage() {
             )}
 
             <div>
-              <label className="block text-xs font-medium text-[#475569] mb-1">
+              <label
+                htmlFor="auth-email"
+                className="block text-xs font-medium text-[#475569] mb-1"
+              >
                 Email Address
               </label>
               <input
+                id="auth-email"
+                name="auth-email"
                 type="email"
                 required
                 value={email}
@@ -168,10 +178,15 @@ export default function AuthPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#475569] mb-1">
+              <label
+                htmlFor="auth-password"
+                className="block text-xs font-medium text-[#475569] mb-1"
+              >
                 Password
               </label>
               <input
+                id="auth-password"
+                name="auth-password"
                 type="password"
                 required
                 minLength={6}

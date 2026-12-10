@@ -149,6 +149,8 @@ export function ImageUploadExtractor({
             JPG, PNG, or WebP up to 5 MB
           </span>
           <input
+            id="item-photo-upload"
+            name="item-photo-upload"
             type="file"
             accept="image/jpeg,image/png,image/webp"
             onChange={(e) => void handleFileSelect(e)}
@@ -221,10 +223,15 @@ export function ImageUploadExtractor({
         <div className="pt-3 space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[#475569] mb-1">
+              <label
+                htmlFor="attr-colors"
+                className="block text-xs font-medium text-[#475569] mb-1"
+              >
                 Colors
               </label>
               <input
+                id="attr-colors"
+                name="attr-colors"
                 type="text"
                 value={attributes.colors.join(", ")}
                 onChange={(e) =>
@@ -242,10 +249,15 @@ export function ImageUploadExtractor({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#475569] mb-1">
+              <label
+                htmlFor="attr-brand"
+                className="block text-xs font-medium text-[#475569] mb-1"
+              >
                 Brand / Model
               </label>
               <input
+                id="attr-brand"
+                name="attr-brand"
                 type="text"
                 value={attributes.brandOrModel}
                 onChange={(e) =>
@@ -260,10 +272,15 @@ export function ImageUploadExtractor({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#475569] mb-1">
+              <label
+                htmlFor="attr-material"
+                className="block text-xs font-medium text-[#475569] mb-1"
+              >
                 Material
               </label>
               <input
+                id="attr-material"
+                name="attr-material"
                 type="text"
                 value={attributes.material}
                 onChange={(e) =>
@@ -279,7 +296,10 @@ export function ImageUploadExtractor({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#475569] mb-1">
+            <label
+              htmlFor="attr-new-mark"
+              className="block text-xs font-medium text-[#475569] mb-1"
+            >
               Visible Marks / Stickers
             </label>
             <div className="flex flex-wrap gap-1.5 mb-2">
@@ -302,6 +322,8 @@ export function ImageUploadExtractor({
             </div>
             <div className="flex gap-2">
               <input
+                id="attr-new-mark"
+                name="attr-new-mark"
                 type="text"
                 value={newMark}
                 onChange={(e) => setNewMark(e.target.value)}

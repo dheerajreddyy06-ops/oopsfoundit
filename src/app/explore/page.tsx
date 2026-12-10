@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Compass, Loader2, Search, ShieldCheck, X } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { CaseCard } from "@/components/CaseCard";
@@ -13,8 +13,9 @@ import {
 } from "@/services/data-client";
 import type { ItemReport, ReportStatus, ReportType } from "@/types";
 
-export default function ExplorePage() {
+function ExploreContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user, getCallerSession, refreshNotifications } = useAuth();
 
   const [reports, setReports] = useState<ItemReport[]>([]);
@@ -25,6 +26,7 @@ export default function ExplorePage() {
   const [error, setError] = useState<string | null>(null);
 
   const [queryText, setQueryText] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<"all" | ReportType>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
   const [statusFilter, setStatusFilter] = useState<"all" | ReportStatus>("all");
@@ -35,6 +37,13 @@ export default function ExplorePage() {
   const [claimDesc, setClaimDesc] = useState("");
   const [claiming, setClaiming] = useState(false);
   const [claimError, setClaimError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(queryText.trim().toLowerCase());
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [queryText]);
 
   useEffect(() => {
     let active = true;
@@ -76,8 +85,33 @@ export default function ExplorePage() {
     }
   }
 
+  useEffect(() => {
+    const claimId = searchParams.get("claim");
+    if (!claimId || loading || reports.length === 0) return;
+
+    const target = reports.find((r) => r.id === claimId);
+    if (!target) return;
+
+    if (!user) {
+      router.push("/auth");
+      return;
+    }
+
+    if (
+      target.type === "found" &&
+      target.status !== "recovered" &&
+      target.ownerId !== user.uid
+    ) {
+      setClaimTarget(target);
+      setClaimArea("");
+      setClaimDesc("");
+      setClaimError(null);
+      router.replace("/explore", { scroll: false });
+    }
+  }, [loading, reports, router, searchParams, user]);
+
   const filtered = useMemo(() => {
-    const q = queryText.trim().toLowerCase();
+    const q = debouncedQuery;
     return reports.filter((r) => {
       if (typeFilter !== "all" && r.type !== typeFilter) return false;
       if (categoryFilter !== "All" && r.category !== categoryFilter) return false;
@@ -98,7 +132,7 @@ export default function ExplorePage() {
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [categoryFilter, queryText, reports, statusFilter, typeFilter]);
+  }, [categoryFilter, debouncedQuery, reports, statusFilter, typeFilter]);
 
   function openClaimModal(report: ItemReport) {
     if (!user) {
@@ -219,8 +253,13 @@ export default function ExplorePage() {
       <div className="rounded-xl border border-[#E7E2D8] bg-white p-4 space-y-3">
         <div className="flex flex-col md:flex-row gap-3">
           <div className="relative flex-1">
+            <label htmlFor="explore-search" className="sr-only">
+              Search lost and found items
+            </label>
             <Search className="h-4 w-4 text-[#475569] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
+              id="explore-search"
+              name="explore-search"
               type="text"
               value={queryText}
               onChange={(e) => setQueryText(e.target.value)}
@@ -260,7 +299,12 @@ export default function ExplorePage() {
             ))}
           </div>
 
+          <label htmlFor="explore-status-filter" className="sr-only">
+            Filter by status
+          </label>
           <select
+            id="explore-status-filter"
+            name="explore-status-filter"
             value={statusFilter}
             onChange={(e) =>
               setStatusFilter(e.target.value as "all" | ReportStatus)
@@ -396,10 +440,15 @@ export default function ExplorePage() {
 
             <form onSubmit={(e) => void handleClaimSubmit(e)} className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-[#475569] mb-1">
+                <label
+                  htmlFor="claim-description"
+                  className="block text-xs font-medium text-[#475569] mb-1"
+                >
                   What do you remember about your item? *
                 </label>
                 <textarea
+                  id="claim-description"
+                  name="claim-description"
                   rows={3}
                   required
                   value={claimDesc}
@@ -410,10 +459,15 @@ export default function ExplorePage() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#475569] mb-1">
+                <label
+                  htmlFor="claim-location"
+                  className="block text-xs font-medium text-[#475569] mb-1"
+                >
                   Where did you lose it? (Optional)
                 </label>
                 <input
+                  id="claim-location"
+                  name="claim-location"
                   type="text"
                   value={claimArea}
                   onChange={(e) => setClaimArea(e.target.value)}
@@ -448,5 +502,19 @@ export default function ExplorePage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function ExplorePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-7xl mx-auto px-4 py-16 flex items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-[#D97706]" />
+        </div>
+      }
+    >
+      <ExploreContent />
+    </Suspense>
   );
 }

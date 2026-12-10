@@ -9,7 +9,10 @@ interface CaseCardProps {
   actionSlot?: React.ReactNode;
 }
 
-export function CaseCard({ report, actionSlot }: CaseCardProps) {
+export const CaseCard = React.memo(function CaseCard({
+  report,
+  actionSlot,
+}: CaseCardProps) {
   const isLost = report.type === "lost";
   const formattedDate = (() => {
     try {
@@ -45,6 +48,8 @@ export function CaseCard({ report, actionSlot }: CaseCardProps) {
           <img
             src={report.imageUrl}
             alt={report.title}
+            loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover"
           />
         ) : (
@@ -130,4 +135,4 @@ export function CaseCard({ report, actionSlot }: CaseCardProps) {
       </div>
     </article>
   );
-}
+});
