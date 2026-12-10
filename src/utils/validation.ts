@@ -1,4 +1,9 @@
-import { ALLOWED_IMAGE_MIMES, ITEM_CATEGORIES, MAX_UPLOAD_BYTES } from "@/config/matching";
+import {
+  ALLOWED_IMAGE_MIMES,
+  ITEM_CATEGORIES,
+  MAX_UPLOAD_BYTES,
+} from "@/config/matching";
+import { FIELD_LIMITS } from "@/config/limits";
 import type { ExtractedAttributes, ItemCategory, PrivateClue } from "@/types";
 
 export function validateImageUpload(
@@ -38,12 +43,13 @@ export function normalizeCategory(value: unknown): ItemCategory {
 export function sanitizeClues(rawClues: unknown): PrivateClue[] {
   if (!Array.isArray(rawClues)) return [];
   return rawClues
-    .slice(0, 3)
+    .slice(0, FIELD_LIMITS.maxClues * 3)
     .map((item) => ({
-      promptHint: sanitizeText((item as PrivateClue)?.promptHint, 180),
-      expectedDetail: sanitizeText((item as PrivateClue)?.expectedDetail, 240),
+      promptHint: sanitizeText((item as PrivateClue)?.promptHint, FIELD_LIMITS.clueHint),
+      expectedDetail: sanitizeText((item as PrivateClue)?.expectedDetail, FIELD_LIMITS.clueDetail),
     }))
-    .filter((clue) => clue.promptHint.length > 0 && clue.expectedDetail.length > 0);
+    .filter((clue) => clue.promptHint.length > 0 && clue.expectedDetail.length > 0)
+    .slice(0, FIELD_LIMITS.maxClues);
 }
 
 export function generateCaseNumber(type: "lost" | "found"): string {
@@ -119,24 +125,24 @@ export function sanitizeExtractedAttributes(
 
   const colors = Array.isArray(attrs.colors)
     ? attrs.colors
-        .map((c) => sanitizeText(c, 60))
+        .map((c) => sanitizeText(c, FIELD_LIMITS.colorItem))
         .filter(Boolean)
-        .slice(0, 15)
+        .slice(0, FIELD_LIMITS.maxColors)
     : [];
 
   const distinguishingMarks = Array.isArray(attrs.distinguishingMarks)
     ? attrs.distinguishingMarks
-        .map((m) => sanitizeText(m, 200))
+        .map((m) => sanitizeText(m, FIELD_LIMITS.markItem))
         .filter(Boolean)
-        .slice(0, 20)
+        .slice(0, FIELD_LIMITS.maxMarks)
     : [];
 
   return {
     colors,
-    material: sanitizeText(attrs.material, 200),
-    brandOrModel: sanitizeText(attrs.brandOrModel, 200),
+    material: sanitizeText(attrs.material, FIELD_LIMITS.material),
+    brandOrModel: sanitizeText(attrs.brandOrModel, FIELD_LIMITS.brandOrModel),
     distinguishingMarks,
-    summary: sanitizeText(attrs.summary, 1000),
+    summary: sanitizeText(attrs.summary, FIELD_LIMITS.summary),
     extractionMode: mode,
   };
 }

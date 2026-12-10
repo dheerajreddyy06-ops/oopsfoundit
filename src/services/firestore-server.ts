@@ -2,11 +2,12 @@
  * Authoritative server-side Firestore REST and Local Sandbox loaders for API routes.
  * Enforces ownership, match participant checks, and attempt limits using caller credentials.
  */
+import { SECURITY_LIMITS } from "@/config/limits";
 import type { VerifiedCaller } from "@/services/auth-verify";
 import { readLocalDb } from "@/services/local-store";
 import type { ItemReport, MatchRecord, ReportSecretRecord } from "@/types";
 
-export const MAX_VERIFICATION_ATTEMPTS = 5;
+export const MAX_VERIFICATION_ATTEMPTS = SECURITY_LIMITS.maxVerificationAttempts;
 
 interface FirestoreValue {
   stringValue?: string;

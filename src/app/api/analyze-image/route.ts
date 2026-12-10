@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { API_PAYLOAD_LIMITS, RATE_LIMITS } from "@/config/limits";
 import { verifyRequestCaller } from "@/services/auth-verify";
 import { analyzeItemImage } from "@/services/gemini";
 import { logApiEvent } from "@/utils/logger";
@@ -9,9 +10,6 @@ import {
   getClientIp,
   readBoundedJson,
 } from "@/utils/rate-limit";
-
-// 7 MB ceiling accounts for optional base64 overhead on 5 MB images
-const MAX_ANALYZE_JSON_BYTES = 7 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
   const startedAt = Date.now();
@@ -30,8 +28,8 @@ export async function POST(req: NextRequest) {
 
   const rl = checkRateLimit(
     `analyze-image:${caller.uid}:${getClientIp(req)}`,
-    12,
-    60_000
+    RATE_LIMITS.analyzeImage.max,
+    RATE_LIMITS.analyzeImage.windowMs
   );
   if (!rl.allowed) {
     logApiEvent({
@@ -51,7 +49,7 @@ export async function POST(req: NextRequest) {
     imageUrl?: string;
     base64Data?: string;
     mimeType?: string;
-  }>(req, MAX_ANALYZE_JSON_BYTES);
+  }>(req, API_PAYLOAD_LIMITS.analyzeImageJsonBytes);
 
   if (!bodyResult.ok) {
     logApiEvent({

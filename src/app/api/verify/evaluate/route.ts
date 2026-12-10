@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { API_PAYLOAD_LIMITS, RATE_LIMITS } from "@/config/limits";
 import { verifyRequestCaller } from "@/services/auth-verify";
 import {
   MAX_VERIFICATION_ATTEMPTS,
@@ -34,8 +35,8 @@ export async function POST(req: NextRequest) {
 
   const rl = checkRateLimit(
     `verify-eval:${caller.uid}:${getClientIp(req)}`,
-    10,
-    60_000
+    RATE_LIMITS.verifyEvaluate.max,
+    RATE_LIMITS.verifyEvaluate.windowMs
   );
   if (!rl.allowed) {
     logApiEvent({
@@ -56,7 +57,7 @@ export async function POST(req: NextRequest) {
   const bodyResult = await readBoundedJson<{
     matchId?: string;
     answers?: unknown;
-  }>(req, 32_768);
+  }>(req, API_PAYLOAD_LIMITS.defaultJsonBytes);
 
   if (!bodyResult.ok) {
     logApiEvent({

@@ -19,6 +19,7 @@ import {
   updateProfile,
   type User,
 } from "firebase/auth";
+import { getDemoIdentity } from "@/config/demo";
 import {
   getFirebaseAuth,
   getGoogleProvider,
@@ -30,6 +31,11 @@ import {
   type CallerSession,
 } from "@/services/data-client";
 import type { UserProfile } from "@/types";
+import {
+  deriveDemoSecret,
+  formatAuthError,
+  parseJsonSafe,
+} from "@/utils/auth-helpers";
 
 export interface ActiveUser {
   uid: string;
@@ -64,116 +70,6 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 const SANDBOX_STORAGE_KEY = "lfd_sandbox_user_v1";
 const LEGACY_DEMO_CREDS_PREFIX = "lfd_demo_ephemeral_v1_";
 const DEMO_SEED_PREFIX = "lfd_demo_seed_v2_";
-
-async function parseJsonSafe<T>(res: Response): Promise<T> {
-  const text = await res.text();
-  try {
-    return text ? (JSON.parse(text) as T) : ({} as T);
-  } catch {
-    return {} as T;
-  }
-}
-
-function formatAuthError(err: unknown): Error {
-  const code =
-    typeof err === "object" && err !== null && "code" in err
-      ? String((err as { code?: unknown }).code || "")
-      : "";
-
-  switch (code) {
-    case "auth/invalid-credential":
-    case "auth/wrong-password":
-    case "auth/user-not-found":
-      return new Error(
-        "Incorrect email or password. Double-check your details or switch to Create account."
-      );
-    case "auth/email-already-in-use":
-      return new Error(
-        "An account with this email already exists. Switch to Sign in instead."
-      );
-    case "auth/invalid-email":
-      return new Error("Please enter a valid email address.");
-    case "auth/weak-password":
-      return new Error("Password must be at least 6 characters.");
-    case "auth/popup-closed-by-user":
-      return new Error(
-        "Google sign-in popup was closed before completing. Please try again."
-      );
-    case "auth/unauthorized-domain":
-      return new Error(
-        "This domain is not yet authorized in Firebase Authentication settings."
-      );
-    case "auth/too-many-requests":
-      return new Error(
-        "Too many sign-in attempts. Please wait a moment and try again."
-      );
-    case "auth/operation-not-allowed":
-      return new Error(
-        "This sign-in method is not enabled in Firebase Authentication."
-      );
-    default:
-      if (err instanceof Error) return err;
-      return new Error("Authentication failed. Please try again.");
-  }
-}
-
-async function deriveDemoSecret(
-  saltHex: string,
-  persona: "seeker" | "finder"
-): Promise<string> {
-  const origin =
-    typeof window !== "undefined"
-      ? window.location.origin
-      : "http://localhost:3000";
-
-  if (typeof window !== "undefined" && window.crypto?.subtle) {
-    const keyMaterial = await window.crypto.subtle.importKey(
-      "raw",
-      new TextEncoder().encode(`${saltHex}:${persona}:${origin}`),
-      "PBKDF2",
-      false,
-      ["deriveBits"]
-    );
-    const bits = await window.crypto.subtle.deriveBits(
-      {
-        name: "PBKDF2",
-        salt: new TextEncoder().encode(`oops-found-it:${saltHex}`),
-        iterations: 100_000,
-        hash: "SHA-256",
-      },
-      keyMaterial,
-      256
-    );
-    return Array.from(new Uint8Array(bits))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-  }
-
-  // Deterministic fallback when WebCrypto subtle is unavailable (e.g., plain HTTP LAN host)
-  const seed = `${saltHex}:${persona}:${origin}`;
-  const out = new Uint8Array(32);
-  for (let i = 0; i < seed.length; i++) {
-    out[i % 32] = (out[i % 32] * 31 + seed.charCodeAt(i)) & 0xff;
-  }
-  return Array.from(out)
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-function getDemoIdentity(persona: "seeker" | "finder") {
-  if (persona === "finder") {
-    return {
-      uid: "demo-finder-account",
-      displayName: "Demo Finder (Maya)",
-      email: "demo.finder@casefile.local",
-    };
-  }
-  return {
-    uid: "demo-seeker-account",
-    displayName: "Demo Seeker (Alex)",
-    email: "demo.seeker@casefile.local",
-  };
-}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<ActiveUser | null>(null);

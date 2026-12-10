@@ -1,5 +1,10 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  API_PAYLOAD_LIMITS,
+  RATE_LIMITS,
+  SECURITY_LIMITS,
+} from "@/config/limits";
 import { MATCHING_THRESHOLDS } from "@/config/matching";
 import { verifyRequestCaller } from "@/services/auth-verify";
 import {
@@ -33,8 +38,8 @@ export interface RankedMatchResult {
   verificationQuestions: string[];
 }
 
-const MATCH_BATCH_CONCURRENCY = 4;
-const GEMINI_PAIR_TIMEOUT_MS = 12_000;
+const MATCH_BATCH_CONCURRENCY = SECURITY_LIMITS.matchBatchConcurrency;
+const GEMINI_PAIR_TIMEOUT_MS = SECURITY_LIMITS.geminiPairTimeoutMs;
 
 async function evaluatePairWithTimeout(
   lost: ItemReport,
@@ -90,8 +95,8 @@ export async function POST(req: NextRequest) {
 
   const rl = checkRateLimit(
     `match:${caller.uid}:${getClientIp(req)}`,
-    10,
-    60_000
+    RATE_LIMITS.match.max,
+    RATE_LIMITS.match.windowMs
   );
   if (!rl.allowed) {
     logApiEvent({
@@ -115,7 +120,7 @@ export async function POST(req: NextRequest) {
   const bodyResult = await readBoundedJson<{
     sourceReportId?: string;
     candidateReportIds?: string[];
-  }>(req, 32_768);
+  }>(req, API_PAYLOAD_LIMITS.defaultJsonBytes);
 
   if (!bodyResult.ok) {
     logApiEvent({

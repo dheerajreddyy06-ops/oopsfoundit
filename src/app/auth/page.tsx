@@ -119,9 +119,15 @@ export default function AuthPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Standard Auth Card */}
         <section className="rounded-[10px] border border-[#E4DFD3] bg-white p-6 space-y-5">
-          <div className="flex rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] p-1">
+          <div
+            role="tablist"
+            aria-label="Authentication mode"
+            className="flex rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] p-1"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === "signin"}
               onClick={() => {
                 setMode("signin");
                 setError(null);
@@ -136,6 +142,8 @@ export default function AuthPage() {
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === "register"}
               onClick={() => {
                 setMode("register");
                 setError(null);
@@ -240,9 +248,10 @@ export default function AuthPage() {
             <button
               type="submit"
               disabled={busy}
+              aria-busy={busy}
               className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-[6px] bg-[#2D4A3E] text-sm font-medium text-white hover:bg-[#1E332A] transition-colors cursor-pointer disabled:opacity-60"
             >
-              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+              {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
               <span>
                 {mode === "signin" ? "Sign in with email" : "Create account"}
               </span>

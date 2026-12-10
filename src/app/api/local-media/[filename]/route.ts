@@ -36,6 +36,8 @@ export async function GET(
       status: 200,
       headers: {
         "Content-Type": mimeType,
+        "Content-Disposition": "inline",
+        "X-Content-Type-Options": "nosniff",
         "Cache-Control": "public, max-age=31536000, immutable",
       },
     });

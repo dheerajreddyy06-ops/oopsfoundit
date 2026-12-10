@@ -1,5 +1,10 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  API_PAYLOAD_LIMITS,
+  FIELD_LIMITS,
+  RATE_LIMITS,
+} from "@/config/limits";
 import { verifyRequestCaller } from "@/services/auth-verify";
 import { generateVerificationQuestions } from "@/services/gemini";
 import { sealClues } from "@/utils/crypto";
@@ -28,8 +33,8 @@ export async function POST(req: NextRequest) {
 
   const rl = checkRateLimit(
     `seal-clues:${caller.uid}:${getClientIp(req)}`,
-    15,
-    60_000
+    RATE_LIMITS.sealClues.max,
+    RATE_LIMITS.sealClues.windowMs
   );
   if (!rl.allowed) {
     logApiEvent({
@@ -49,7 +54,7 @@ export async function POST(req: NextRequest) {
     clues?: unknown;
     itemTitle?: string;
     category?: string;
-  }>(req, 16_384);
+  }>(req, API_PAYLOAD_LIMITS.defaultJsonBytes);
 
   if (!bodyResult.ok) {
     logApiEvent({
@@ -74,8 +79,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const itemTitle = sanitizeText(bodyResult.data.itemTitle, 120) || "Found Item";
-    const category = sanitizeText(bodyResult.data.category, 60) || "Other";
+    const itemTitle =
+      sanitizeText(bodyResult.data.itemTitle, FIELD_LIMITS.title) || "Found Item";
+    const category =
+      sanitizeText(bodyResult.data.category, FIELD_LIMITS.colorItem) || "Other";
 
     const sealedClues = sealClues(clues);
     const { questions, mode } = await generateVerificationQuestions(

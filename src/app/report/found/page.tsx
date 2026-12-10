@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Lock, Plus, ShieldAlert, Trash2 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { ImageUploadExtractor } from "@/components/ImageUploadExtractor";
+import { FIELD_LIMITS } from "@/config/limits";
 import { ITEM_CATEGORIES } from "@/config/matching";
 import { useReportDraft } from "@/hooks/useReportDraft";
 import { createReportAndRunMatching } from "@/services/data-client";
@@ -62,7 +63,7 @@ export default function ReportFoundPage() {
   }
 
   function addClue() {
-    if (clues.length >= 3) return;
+    if (clues.length >= FIELD_LIMITS.maxClues) return;
     setClues([...clues, { promptHint: "", expectedDetail: "" }]);
   }
 
@@ -264,7 +265,7 @@ export default function ReportFoundPage() {
                   name="found-title"
                   type="text"
                   required
-                  maxLength={200}
+                  maxLength={FIELD_LIMITS.title}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g., Black Sony Headphones"
@@ -308,7 +309,7 @@ export default function ReportFoundPage() {
                   name="found-location-area"
                   type="text"
                   required
-                  maxLength={200}
+                  maxLength={FIELD_LIMITS.locationArea}
                   value={locationArea}
                   onChange={(e) => setLocationArea(e.target.value)}
                   placeholder="e.g., Central Station"
@@ -327,7 +328,7 @@ export default function ReportFoundPage() {
                   id="found-location-landmark"
                   name="found-location-landmark"
                   type="text"
-                  maxLength={300}
+                  maxLength={FIELD_LIMITS.locationLandmark}
                   value={locationLandmark}
                   onChange={(e) => setLocationLandmark(e.target.value)}
                   placeholder="e.g., Hall 24 desk or coffee kiosk"
@@ -366,7 +367,7 @@ export default function ReportFoundPage() {
                 name="found-description"
                 required
                 rows={3}
-                maxLength={3000}
+                maxLength={FIELD_LIMITS.description}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Visible color, condition, or general area..."
@@ -375,25 +376,25 @@ export default function ReportFoundPage() {
             </div>
 
             {/* Private Ownership Check */}
-            <div className="rounded-[8px] border border-[#2D4A3E]/25 bg-[#E6EFEA]/45 p-5 space-y-4">
+            <fieldset className="rounded-[8px] border border-[#2D4A3E]/25 bg-[#E6EFEA]/45 p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1E332A]">
-                    <Lock className="h-3.5 w-3.5" />
+                    <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Encrypted until you approve ownership</span>
                   </div>
-                  <h2 className="font-serif text-xl font-medium text-[#1F1E1B] mt-0.5">
+                  <legend className="font-serif text-xl font-medium text-[#1F1E1B] mt-0.5">
                     Private ownership check
-                  </h2>
+                  </legend>
                 </div>
 
-                {clues.length < 3 && (
+                {clues.length < FIELD_LIMITS.maxClues && (
                   <button
                     type="button"
                     onClick={addClue}
                     className="inline-flex items-center gap-1 min-h-[36px] rounded-[6px] border border-[#E4DFD3] bg-white px-3 text-xs font-medium text-[#1F1E1B] hover:bg-[#F5F1E8] cursor-pointer"
                   >
-                    <Plus className="h-3.5 w-3.5" />
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Add question</span>
                   </button>
                 )}
@@ -434,6 +435,7 @@ export default function ReportFoundPage() {
                           name={`clue-topic-${idx}`}
                           type="text"
                           required
+                          maxLength={FIELD_LIMITS.clueHint}
                           value={clue.promptHint}
                           onChange={(e) =>
                             updateClue(idx, "promptHint", e.target.value)
@@ -454,6 +456,7 @@ export default function ReportFoundPage() {
                           name={`clue-answer-${idx}`}
                           type="text"
                           required
+                          maxLength={FIELD_LIMITS.clueDetail}
                           value={clue.expectedDetail}
                           onChange={(e) =>
                             updateClue(idx, "expectedDetail", e.target.value)
@@ -478,13 +481,14 @@ export default function ReportFoundPage() {
                   id="found-handoff-instructions"
                   name="found-handoff-instructions"
                   rows={2}
+                  maxLength={FIELD_LIMITS.handoff}
                   value={handoffInstructions}
                   onChange={(e) => setHandoffInstructions(e.target.value)}
                   placeholder="e.g., Pick up at Central Hub Desk B or email me at..."
                   className="w-full rounded-[6px] border border-[#E4DFD3] bg-white px-3.5 py-2 text-sm text-[#1F1E1B] placeholder:text-[#78736A] focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
                 />
               </div>
-            </div>
+            </fieldset>
 
             <div className="pt-4 border-t border-[#E4DFD3] flex flex-wrap items-center justify-between gap-3">
               <Link
@@ -496,6 +500,7 @@ export default function ReportFoundPage() {
               <button
                 type="submit"
                 disabled={submitting || mediaBusy}
+                aria-busy={submitting || mediaBusy}
                 className="inline-flex items-center justify-center gap-2 min-h-[44px] rounded-[6px] bg-[#2D4A3E] px-6 py-2.5 text-sm font-medium text-white hover:bg-[#1E332A] transition-colors cursor-pointer disabled:opacity-60"
               >
                 {(submitting || mediaBusy) && (

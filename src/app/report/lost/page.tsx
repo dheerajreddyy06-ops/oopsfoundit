@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2, MapPin, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { ImageUploadExtractor } from "@/components/ImageUploadExtractor";
+import { FIELD_LIMITS, PAGINATION } from "@/config/limits";
 import { ITEM_CATEGORIES } from "@/config/matching";
 import { useReportDraft } from "@/hooks/useReportDraft";
 import {
@@ -54,7 +55,7 @@ export default function ReportLostPage() {
 
   useEffect(() => {
     let active = true;
-    listPublicReports(24)
+    listPublicReports(PAGINATION.explorePageSize)
       .then((items) => {
         if (!active) return;
         setExistingFound(
@@ -65,7 +66,7 @@ export default function ReportLostPage() {
                 r.status !== "recovered" &&
                 r.ownerId !== user?.uid
             )
-            .slice(0, 3)
+            .slice(0, PAGINATION.recentPreviewCount)
         );
       })
       .catch(() => {});
@@ -294,7 +295,7 @@ export default function ReportLostPage() {
                   name="lost-title"
                   type="text"
                   required
-                  maxLength={200}
+                  maxLength={FIELD_LIMITS.title}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g., Black Sony Headphones"
@@ -338,7 +339,7 @@ export default function ReportLostPage() {
                   name="lost-location-area"
                   type="text"
                   required
-                  maxLength={200}
+                  maxLength={FIELD_LIMITS.locationArea}
                   value={locationArea}
                   onChange={(e) => setLocationArea(e.target.value)}
                   placeholder="e.g., Central Station"
@@ -357,7 +358,7 @@ export default function ReportLostPage() {
                   id="lost-location-landmark"
                   name="lost-location-landmark"
                   type="text"
-                  maxLength={300}
+                  maxLength={FIELD_LIMITS.locationLandmark}
                   value={locationLandmark}
                   onChange={(e) => setLocationLandmark(e.target.value)}
                   placeholder="e.g., Room 24 desk or coffee kiosk"
@@ -396,7 +397,7 @@ export default function ReportLostPage() {
                 name="lost-description"
                 required
                 rows={3}
-                maxLength={3000}
+                maxLength={FIELD_LIMITS.description}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Color, material, case, or anything helpful..."
@@ -414,6 +415,7 @@ export default function ReportLostPage() {
               <button
                 type="submit"
                 disabled={submitting || mediaBusy}
+                aria-busy={submitting || mediaBusy}
                 className="inline-flex items-center justify-center gap-2 min-h-[44px] rounded-[6px] bg-[#2D4A3E] px-6 py-2.5 text-sm font-medium text-white hover:bg-[#1E332A] transition-colors cursor-pointer disabled:opacity-60"
               >
                 {(submitting || mediaBusy) && (

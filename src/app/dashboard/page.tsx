@@ -250,8 +250,8 @@ function DashboardContent() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-      {/* Welcome Heading & Primary Action (matching dashboard/code.html) */}
-      <section className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      {/* Welcome Heading & Primary Action */}
+      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="space-y-1">
           <h1 className="font-serif text-[30px] lg:text-[38px] font-medium tracking-tight text-[#1F1E1B]">
             Welcome back, {firstName}
@@ -276,7 +276,7 @@ function DashboardContent() {
             <span>Report lost item</span>
           </Link>
         </div>
-      </section>
+      </header>
 
       {/* Summary Cards */}
       <section
@@ -336,12 +336,19 @@ function DashboardContent() {
       </section>
 
       {error && (
-        <div className="rounded-[6px] border border-[#A63D2D]/30 bg-[#FAE8E4] p-4 text-sm text-[#7A281C]">
+        <div
+          role="alert"
+          className="rounded-[6px] border border-[#A63D2D]/30 bg-[#FAE8E4] p-4 text-sm text-[#7A281C]"
+        >
           {error}
         </div>
       )}
       {scanNotice && (
-        <div className="rounded-[6px] border border-[#E4DFD3] bg-[#FDF3D7] p-4 text-sm text-[#6B4700]">
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-[6px] border border-[#E4DFD3] bg-[#FDF3D7] p-4 text-sm text-[#6B4700]"
+        >
           {scanNotice}
         </div>
       )}
@@ -349,7 +356,11 @@ function DashboardContent() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-8 space-y-5">
           {/* Clean Tabs */}
-          <div className="flex flex-wrap gap-2 border-b border-[#E4DFD3] pb-3">
+          <div
+            role="tablist"
+            aria-label="Dashboard sections"
+            className="flex flex-wrap gap-2 border-b border-[#E4DFD3] pb-3"
+          >
             {[
               {
                 id: "matches" as const,
@@ -375,7 +386,11 @@ function DashboardContent() {
               return (
                 <button
                   key={item.id}
+                  id={`dashboard-tab-${item.id}`}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-controls="dashboard-panel"
                   onClick={() => selectTab(item.id)}
                   className={`inline-flex items-center gap-2 min-h-[44px] rounded-[6px] px-4 text-xs font-medium transition-colors cursor-pointer ${
                     active
@@ -383,7 +398,7 @@ function DashboardContent() {
                       : "bg-white border border-[#E4DFD3] text-[#5C5850] hover:bg-[#F5F1E8] hover:text-[#1F1E1B]"
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{item.label}</span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[11px] font-mono tabular-nums ${
@@ -398,6 +413,12 @@ function DashboardContent() {
               );
             })}
           </div>
+
+          <div
+            id="dashboard-panel"
+            role="tabpanel"
+            aria-labelledby={`dashboard-tab-${tab}`}
+          >
 
           {loading ? (
             <div className="space-y-4">
@@ -621,6 +642,7 @@ function DashboardContent() {
               )}
             </div>
           )}
+          </div>
         </div>
 
         {/* Right Sidebar */}

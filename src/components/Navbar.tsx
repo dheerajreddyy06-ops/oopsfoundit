@@ -89,7 +89,7 @@ export function Navbar() {
               aria-label="View alerts"
               className="relative inline-flex items-center justify-center w-[44px] h-[44px] rounded-[6px] border border-[#E4DFD3] bg-white text-[#5C5850] hover:bg-[#F5F1E8] hover:text-[#1F1E1B] transition-colors"
             >
-              <Bell className="h-4 w-4" />
+              <Bell className="h-4 w-4" aria-hidden="true" />
               {unreadNotifications > 0 && (
                 <span className="absolute -top-1 -right-1 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-[#B85D43] text-[11px] font-mono font-medium text-white tabular-nums">
                   {unreadNotifications}
@@ -99,10 +99,15 @@ export function Navbar() {
           )}
 
           {demoWorkspaceEnabled && user?.isDemo && (
-            <div className="inline-flex items-center rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] p-1 text-xs">
+            <div
+              role="group"
+              aria-label="Demo persona switcher"
+              className="inline-flex items-center rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] p-1 text-xs"
+            >
               <button
                 type="button"
                 disabled={switching}
+                aria-pressed={user.demoPersona === "seeker"}
                 onClick={() => void handleQuickSwitch("seeker")}
                 className={`min-h-[34px] px-3 rounded-[4px] font-medium transition-colors cursor-pointer ${
                   user.demoPersona === "seeker"
@@ -115,6 +120,7 @@ export function Navbar() {
               <button
                 type="button"
                 disabled={switching}
+                aria-pressed={user.demoPersona === "finder"}
                 onClick={() => void handleQuickSwitch("finder")}
                 className={`min-h-[34px] px-3 rounded-[4px] font-medium transition-colors cursor-pointer ${
                   user.demoPersona === "finder"
@@ -130,7 +136,7 @@ export function Navbar() {
           {user ? (
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 min-h-[44px] rounded-[6px] border border-[#E4DFD3] bg-white px-3 text-xs font-medium text-[#1F1E1B]">
-                <UserCheck className="h-3.5 w-3.5 text-[#2D6A4F]" />
+                <UserCheck className="h-3.5 w-3.5 text-[#2D6A4F]" aria-hidden="true" />
                 <span className="max-w-[130px] truncate">{user.displayName}</span>
               </span>
               <button
@@ -159,7 +165,7 @@ export function Navbar() {
               aria-label="Alerts"
               className="relative inline-flex items-center justify-center w-[44px] h-[44px] rounded-[6px] border border-[#E4DFD3] bg-white text-[#1F1E1B]"
             >
-              <Bell className="h-4 w-4" />
+              <Bell className="h-4 w-4" aria-hidden="true" />
               {unreadNotifications > 0 && (
                 <span className="absolute -top-1 -right-1 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-[#B85D43] text-[10px] font-mono font-medium text-white tabular-nums">
                   {unreadNotifications}

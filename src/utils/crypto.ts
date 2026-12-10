@@ -46,7 +46,15 @@ export function unsealClues(sealed: string): PrivateClue[] {
     decipher.setAuthTag(tag);
     const decrypted = Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
     const parsed = JSON.parse(decrypted);
-    return Array.isArray(parsed) ? (parsed as PrivateClue[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    const isValid = parsed.every(
+      (c) =>
+        c !== null &&
+        typeof c === "object" &&
+        typeof (c as PrivateClue).promptHint === "string" &&
+        typeof (c as PrivateClue).expectedDetail === "string"
+    );
+    return isValid ? (parsed as PrivateClue[]) : [];
   } catch {
     return [];
   }

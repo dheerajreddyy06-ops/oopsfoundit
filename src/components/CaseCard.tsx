@@ -68,7 +68,7 @@ export const CaseCard = React.memo(function CaseCard({
           />
         ) : (
           <div className="text-center px-4 text-[#5C5850]">
-            <Tag className="h-6 w-6 mx-auto mb-1 opacity-70" />
+            <Tag className="h-6 w-6 mx-auto mb-1 opacity-70" aria-hidden="true" />
             <span className="text-[11px] font-mono uppercase tracking-wider">
               No photo provided
             </span>
@@ -126,7 +126,7 @@ export const CaseCard = React.memo(function CaseCard({
 
         <div className="mt-auto pt-3 border-t border-[#E4DFD3] space-y-1.5 text-xs text-[#5C5850]">
           <div className="flex items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5 text-[#78736A] shrink-0" />
+            <MapPin className="h-3.5 w-3.5 text-[#5C5850] shrink-0" aria-hidden="true" />
             <span className="truncate">
               {report.locationArea}
               {report.locationLandmark ? ` · ${report.locationLandmark}` : ""}
@@ -134,12 +134,12 @@ export const CaseCard = React.memo(function CaseCard({
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 tabular-nums">
-              <Calendar className="h-3.5 w-3.5 text-[#78736A] shrink-0" />
-              <span>{formattedDate}</span>
+              <Calendar className="h-3.5 w-3.5 text-[#5C5850] shrink-0" aria-hidden="true" />
+              <time dateTime={report.eventDate}>{formattedDate}</time>
             </span>
             {report.type === "found" && (
               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#2D6A4F]">
-                <Lock className="h-3 w-3" />
+                <Lock className="h-3 w-3" aria-hidden="true" />
                 <span>Clues sealed</span>
               </span>
             )}

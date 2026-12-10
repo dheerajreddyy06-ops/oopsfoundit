@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { RATE_LIMITS } from "@/config/limits";
 import { verifyRequestCaller } from "@/services/auth-verify";
 import { uploadItemImage } from "@/services/storage";
 import { logApiEvent } from "@/utils/logger";
@@ -22,8 +23,8 @@ export async function POST(req: NextRequest) {
 
   const rl = checkRateLimit(
     `upload:${caller.uid}:${getClientIp(req)}`,
-    12,
-    60_000
+    RATE_LIMITS.upload.max,
+    RATE_LIMITS.upload.windowMs
   );
   if (!rl.allowed) {
     logApiEvent({

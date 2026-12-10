@@ -219,7 +219,10 @@ export function ImageUploadExtractor({
       )}
 
       {error && (
-        <div className="rounded-[6px] bg-[#FAE8E4] border border-[#A63D2D]/30 px-3 py-2 text-xs text-[#7A281C] flex items-center justify-between gap-2">
+        <div
+          role="alert"
+          className="rounded-[6px] bg-[#FAE8E4] border border-[#A63D2D]/30 px-3 py-2 text-xs text-[#7A281C] flex items-center justify-between gap-2"
+        >
           <span>{error}</span>
           {lastFileRef.current && (
             <button
@@ -237,8 +240,12 @@ export function ImageUploadExtractor({
       )}
 
       {statusMessage && (
-        <p className="rounded-[6px] bg-[#E6EFEA]/70 border border-[#E4DFD3] px-3 py-2 text-xs text-[#1E332A] flex items-center gap-2">
-          <Sparkles className="h-3.5 w-3.5 text-[#2D4A3E] shrink-0" />
+        <p
+          role="status"
+          aria-live="polite"
+          className="rounded-[6px] bg-[#E6EFEA]/70 border border-[#E4DFD3] px-3 py-2 text-xs text-[#1E332A] flex items-center gap-2"
+        >
+          <Sparkles className="h-3.5 w-3.5 text-[#2D4A3E] shrink-0" aria-hidden="true" />
           <span>{statusMessage}</span>
         </p>
       )}

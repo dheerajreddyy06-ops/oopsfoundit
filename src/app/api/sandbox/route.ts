@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { API_PAYLOAD_LIMITS, RATE_LIMITS } from "@/config/limits";
 import {
   isServerFirebaseConfigured,
   verifyRequestCaller,
@@ -15,6 +16,11 @@ import type {
   UserProfile,
 } from "@/types";
 import { hashPasswordScrypt, verifyPasswordScrypt } from "@/utils/password";
+import {
+  checkRateLimit,
+  getClientIp,
+  readBoundedJson,
+} from "@/utils/rate-limit";
 
 function sandboxDisabledResponse() {
   return NextResponse.json(
@@ -25,6 +31,18 @@ function sandboxDisabledResponse() {
 
 export async function GET(req: NextRequest) {
   if (isServerFirebaseConfigured()) return sandboxDisabledResponse();
+
+  const rl = checkRateLimit(
+    `sandbox-get:${getClientIp(req)}`,
+    RATE_LIMITS.sandbox.max,
+    RATE_LIMITS.sandbox.windowMs
+  );
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Too many requests. Wait ${rl.retryAfterSeconds}s and retry.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
+    );
+  }
 
   const caller = await verifyRequestCaller(req);
   const { searchParams } = new URL(req.url);
@@ -96,27 +114,46 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   if (isServerFirebaseConfigured()) return sandboxDisabledResponse();
 
+  const rl = checkRateLimit(
+    `sandbox-post:${getClientIp(req)}`,
+    RATE_LIMITS.sandbox.max,
+    RATE_LIMITS.sandbox.windowMs
+  );
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Too many requests. Wait ${rl.retryAfterSeconds}s and retry.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
+    );
+  }
+
   try {
-    const body = (await req.json()) as {
-    action:
-      | "sandboxRegister"
-      | "sandboxSignIn"
-      | "upsertUser"
-      | "createReport"
-      | "createMatch"
-      | "createNotification"
-      | "getReportForMatching";
-    email?: string;
-    password?: string;
-    displayName?: string;
-    user?: UserProfile;
-    report?: ItemReport;
-    sealedClues?: string | null;
-    privateData?: PrivateVerificationData;
-    match?: MatchRecord;
-    notification?: NotificationItem;
-    reportId?: string;
-  };
+    const bodyResult = await readBoundedJson<{
+      action:
+        | "sandboxRegister"
+        | "sandboxSignIn"
+        | "upsertUser"
+        | "createReport"
+        | "createMatch"
+        | "createNotification"
+        | "getReportForMatching";
+      email?: string;
+      password?: string;
+      displayName?: string;
+      user?: UserProfile;
+      report?: ItemReport;
+      sealedClues?: string | null;
+      privateData?: PrivateVerificationData;
+      match?: MatchRecord;
+      notification?: NotificationItem;
+      reportId?: string;
+    }>(req, API_PAYLOAD_LIMITS.sandboxJsonBytes);
+    if (!bodyResult.ok) {
+      return NextResponse.json(
+        { error: bodyResult.error },
+        { status: bodyResult.status }
+      );
+    }
+    const body = bodyResult.data;
 
   if (body.action === "sandboxRegister") {
     const cleanEmail = (body.email || "").trim().toLowerCase();
@@ -309,28 +346,47 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   if (isServerFirebaseConfigured()) return sandboxDisabledResponse();
 
-  try {
-    const caller = await verifyRequestCaller(req);
-  if (!caller) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const rl = checkRateLimit(
+    `sandbox-patch:${getClientIp(req)}`,
+    RATE_LIMITS.sandbox.max,
+    RATE_LIMITS.sandbox.windowMs
+  );
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Too many requests. Wait ${rl.retryAfterSeconds}s and retry.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
+    );
   }
 
-  const body = (await req.json()) as {
-    action:
-      | "requestVerification"
-      | "submitAnswers"
-      | "finderDecision"
-      | "markRecovered"
-      | "markNotificationsRead"
-      | "getMatchBundle";
-    matchId?: string;
-    questions?: string[];
-    answers?: string[];
-    advisoryEvaluation?: AdvisoryEvaluation;
-    decision?: "approve" | "reject";
-    note?: string;
-    notificationIds?: string[];
-  };
+  try {
+    const caller = await verifyRequestCaller(req);
+    if (!caller) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const bodyResult = await readBoundedJson<{
+      action:
+        | "requestVerification"
+        | "submitAnswers"
+        | "finderDecision"
+        | "markRecovered"
+        | "markNotificationsRead"
+        | "getMatchBundle";
+      matchId?: string;
+      questions?: string[];
+      answers?: string[];
+      advisoryEvaluation?: AdvisoryEvaluation;
+      decision?: "approve" | "reject";
+      note?: string;
+      notificationIds?: string[];
+    }>(req, API_PAYLOAD_LIMITS.sandboxJsonBytes);
+    if (!bodyResult.ok) {
+      return NextResponse.json(
+        { error: bodyResult.error },
+        { status: bodyResult.status }
+      );
+    }
+    const body = bodyResult.data;
 
   if (body.action === "getMatchBundle" && body.matchId) {
     const db = await readLocalDb();
