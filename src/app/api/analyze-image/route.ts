@@ -1,72 +1,33 @@
-import crypto from "node:crypto";
+/**
+ * @module app/api/analyze-image/route
+ * Authenticated Gemini Vision image extraction endpoint with strict SSRF source
+ * allowlist checks and safe fallback handling.
+ */
 import { NextRequest, NextResponse } from "next/server";
 import { API_PAYLOAD_LIMITS, RATE_LIMITS } from "@/config/limits";
-import { verifyRequestCaller } from "@/services/auth-verify";
+import { guardApiRoute } from "@/services/api-guard";
 import { analyzeItemImage } from "@/services/gemini";
+import { createSafeErrorBody } from "@/utils/api-security";
 import { logApiEvent } from "@/utils/logger";
 import { isAllowedImageSourceUrl } from "@/utils/validation";
-import {
-  checkRateLimit,
-  getClientIp,
-  readBoundedJson,
-} from "@/utils/rate-limit";
 
 export async function POST(req: NextRequest) {
-  const startedAt = Date.now();
-  const requestId = crypto.randomUUID();
-
-  const caller = await verifyRequestCaller(req);
-  if (!caller) {
-    logApiEvent({
-      route: "/api/analyze-image",
-      requestId,
-      status: 401,
-      latencyMs: Date.now() - startedAt,
-    });
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const rl = checkRateLimit(
-    `analyze-image:${caller.uid}:${getClientIp(req)}`,
-    RATE_LIMITS.analyzeImage.max,
-    RATE_LIMITS.analyzeImage.windowMs
-  );
-  if (!rl.allowed) {
-    logApiEvent({
-      route: "/api/analyze-image",
-      requestId,
-      uid: caller.uid,
-      status: 429,
-      latencyMs: Date.now() - startedAt,
-    });
-    return NextResponse.json(
-      { error: `Too many image scans. Wait ${rl.retryAfterSeconds}s and retry.` },
-      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
-    );
-  }
-
-  const bodyResult = await readBoundedJson<{
+  const guard = await guardApiRoute<{
     imageUrl?: string;
     base64Data?: string;
     mimeType?: string;
-  }>(req, API_PAYLOAD_LIMITS.analyzeImageJsonBytes);
+  }>(req, {
+    route: "/api/analyze-image",
+    ratePrefix: "analyze-image",
+    rateLimit: RATE_LIMITS.analyzeImage,
+    rateLimitMessage: (s) => `Too many image scans. Wait ${s}s and retry.`,
+    maxJsonBytes: API_PAYLOAD_LIMITS.analyzeImageJsonBytes,
+  });
+  if (!guard.ok) return guard.response;
 
-  if (!bodyResult.ok) {
-    logApiEvent({
-      route: "/api/analyze-image",
-      requestId,
-      uid: caller.uid,
-      status: bodyResult.status,
-      latencyMs: Date.now() - startedAt,
-    });
-    return NextResponse.json(
-      { error: bodyResult.error },
-      { status: bodyResult.status }
-    );
-  }
+  const { caller, body, requestId, startedAt } = guard;
 
   try {
-    const body = bodyResult.data;
     const imageInput =
       body.base64Data && body.mimeType
         ? `data:${body.mimeType};base64,${body.base64Data}`
@@ -90,23 +51,21 @@ export async function POST(req: NextRequest) {
     logApiEvent({
       route: "/api/analyze-image",
       requestId,
-      uid: caller.uid,
+      uid: caller!.uid,
       status: 200,
       latencyMs: Date.now() - startedAt,
       mode: result.attributes.extractionMode,
     });
     return NextResponse.json(result);
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Image analysis failed.";
-    logApiEvent({
+  } catch {
+    const safe = createSafeErrorBody({
       route: "/api/analyze-image",
       requestId,
-      uid: caller.uid,
-      status: 500,
-      latencyMs: Date.now() - startedAt,
-      meta: { errorCode: "analyze_failed" },
+      uid: caller!.uid,
+      startedAt,
+      errorCode: "analyze_failed",
+      publicMessage: "Image analysis failed. Please try again.",
     });
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(safe.body, { status: safe.status });
   }
 }

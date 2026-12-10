@@ -1,7 +1,11 @@
-import crypto from "node:crypto";
+/**
+ * @module app/api/verify/evaluate/route
+ * Unseals encrypted finder clues server-side, evaluates claimant answers cleanly
+ * as an advisory signal only, and enforces the maximum verification attempt limit.
+ */
 import { NextRequest, NextResponse } from "next/server";
-import { API_PAYLOAD_LIMITS, RATE_LIMITS } from "@/config/limits";
-import { verifyRequestCaller } from "@/services/auth-verify";
+import { API_PAYLOAD_LIMITS, FIELD_LIMITS, RATE_LIMITS } from "@/config/limits";
+import { guardApiRoute } from "@/services/api-guard";
 import {
   MAX_VERIFICATION_ATTEMPTS,
   fetchAuthoritativeMatch,
@@ -9,88 +13,35 @@ import {
   fetchSealedCluesForReport,
 } from "@/services/firestore-server";
 import { evaluateVerificationAnswers } from "@/services/gemini";
+import { createSafeErrorBody } from "@/utils/api-security";
 import { unsealClues } from "@/utils/crypto";
 import { logApiEvent } from "@/utils/logger";
-import {
-  checkRateLimit,
-  getClientIp,
-  readBoundedJson,
-} from "@/utils/rate-limit";
 import { sanitizeText } from "@/utils/validation";
 
 export async function POST(req: NextRequest) {
-  const startedAt = Date.now();
-  const requestId = crypto.randomUUID();
+  const guard = await guardApiRoute<{ matchId?: string; answers?: unknown }>(req, {
+    route: "/api/verify/evaluate",
+    ratePrefix: "verify-eval",
+    rateLimit: RATE_LIMITS.verifyEvaluate,
+    rateLimitMessage: (s) => `Rate limit reached. Please wait ${s}s before trying again.`,
+    maxJsonBytes: API_PAYLOAD_LIMITS.defaultJsonBytes,
+  });
+  if (!guard.ok) return guard.response;
 
-  const caller = await verifyRequestCaller(req);
-  if (!caller) {
-    logApiEvent({
-      route: "/api/verify/evaluate",
-      requestId,
-      status: 401,
-      latencyMs: Date.now() - startedAt,
-    });
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const rl = checkRateLimit(
-    `verify-eval:${caller.uid}:${getClientIp(req)}`,
-    RATE_LIMITS.verifyEvaluate.max,
-    RATE_LIMITS.verifyEvaluate.windowMs
-  );
-  if (!rl.allowed) {
-    logApiEvent({
-      route: "/api/verify/evaluate",
-      requestId,
-      uid: caller.uid,
-      status: 429,
-      latencyMs: Date.now() - startedAt,
-    });
-    return NextResponse.json(
-      {
-        error: `Rate limit reached. Please wait ${rl.retryAfterSeconds}s before trying again.`,
-      },
-      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
-    );
-  }
-
-  const bodyResult = await readBoundedJson<{
-    matchId?: string;
-    answers?: unknown;
-  }>(req, API_PAYLOAD_LIMITS.defaultJsonBytes);
-
-  if (!bodyResult.ok) {
-    logApiEvent({
-      route: "/api/verify/evaluate",
-      requestId,
-      uid: caller.uid,
-      status: bodyResult.status,
-      latencyMs: Date.now() - startedAt,
-    });
-    return NextResponse.json(
-      { error: bodyResult.error },
-      { status: bodyResult.status }
-    );
-  }
+  const { caller, body, requestId, startedAt } = guard;
 
   try {
-    const matchId =
-      typeof bodyResult.data.matchId === "string"
-        ? bodyResult.data.matchId.trim()
-        : "";
+    const matchId = typeof body.matchId === "string" ? body.matchId.trim() : "";
     if (!matchId) {
-      return NextResponse.json(
-        { error: "matchId is required." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "matchId is required." }, { status: 400 });
     }
 
-    const match = await fetchAuthoritativeMatch(caller, matchId);
+    const match = await fetchAuthoritativeMatch(caller!, matchId);
     if (!match) {
       logApiEvent({
         route: "/api/verify/evaluate",
         requestId,
-        uid: caller.uid,
+        uid: caller!.uid,
         status: 403,
         latencyMs: Date.now() - startedAt,
       });
@@ -100,11 +51,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (match.lostOwnerId !== caller.uid) {
+    if (match.lostOwnerId !== caller!.uid) {
       logApiEvent({
         route: "/api/verify/evaluate",
         requestId,
-        uid: caller.uid,
+        uid: caller!.uid,
         status: 403,
         latencyMs: Date.now() - startedAt,
       });
@@ -130,7 +81,7 @@ export async function POST(req: NextRequest) {
       logApiEvent({
         route: "/api/verify/evaluate",
         requestId,
-        uid: caller.uid,
+        uid: caller!.uid,
         status: 429,
         latencyMs: Date.now() - startedAt,
         meta: { reason: "attempt_limit_reached" },
@@ -143,16 +94,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const foundReport = await fetchAuthoritativeReport(
-      caller,
-      match.foundReportId
-    );
+    const foundReport = await fetchAuthoritativeReport(caller!, match.foundReportId);
     const sealedClues = await fetchSealedCluesForReport(
-      caller,
+      caller!,
       match.foundReportId,
       foundReport
     );
-
     const clues = sealedClues ? unsealClues(sealedClues) : [];
     const authoritativeQuestions =
       Array.isArray(match.verificationQuestions) &&
@@ -160,10 +107,12 @@ export async function POST(req: NextRequest) {
         ? match.verificationQuestions
         : foundReport?.verificationQuestions || [];
 
-    const answers = Array.isArray(bodyResult.data.answers)
-      ? bodyResult.data.answers
-          .slice(0, 10)
-          .map((a) => sanitizeText(a, 500) || "(Cannot recall this detail)")
+    const answers = Array.isArray(body.answers)
+      ? body.answers
+          .slice(0, FIELD_LIMITS.maxSubmittedAnswers)
+          .map(
+            (a) => sanitizeText(a, FIELD_LIMITS.answerText) || "(Cannot recall this detail)"
+          )
       : [];
 
     const advisoryEvaluation = await evaluateVerificationAnswers(
@@ -175,7 +124,7 @@ export async function POST(req: NextRequest) {
     logApiEvent({
       route: "/api/verify/evaluate",
       requestId,
-      uid: caller.uid,
+      uid: caller!.uid,
       status: 200,
       latencyMs: Date.now() - startedAt,
       mode: advisoryEvaluation.mode,
@@ -187,17 +136,15 @@ export async function POST(req: NextRequest) {
       attemptsUsed: attemptsUsed + 1,
       maxAttempts: MAX_VERIFICATION_ATTEMPTS,
     });
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Verification evaluation failed.";
-    logApiEvent({
+  } catch {
+    const safe = createSafeErrorBody({
       route: "/api/verify/evaluate",
       requestId,
-      uid: caller.uid,
-      status: 500,
-      latencyMs: Date.now() - startedAt,
-      meta: { errorCode: "eval_failed" },
+      uid: caller!.uid,
+      startedAt,
+      errorCode: "eval_failed",
+      publicMessage: "Verification evaluation failed. Please retry.",
     });
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(safe.body, { status: safe.status });
   }
 }

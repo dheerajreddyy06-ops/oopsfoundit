@@ -337,11 +337,11 @@ export async function markMatchAsRecovered(
     if (!db) throw new Error("Firestore unavailable.");
 
     const ts = Timestamp.fromDate(new Date(now));
-    await Promise.all([
-      updateDoc(doc(db, "matches", match.id), {
-        status: "recovered",
-        updatedAt: ts,
-      }),
+    await updateDoc(doc(db, "matches", match.id), {
+      status: "recovered",
+      updatedAt: ts,
+    });
+    await Promise.allSettled([
       updateDoc(doc(db, "reports", match.lostReportId), {
         status: "recovered",
         updatedAt: ts,

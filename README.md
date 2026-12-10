@@ -1,65 +1,100 @@
 # Oops! Found It
 
-An AI-powered Lost & Found platform that connects people who have lost belongings with people who have found them through visual attribute extraction, configurable explainable matching, and privacy-preserving ownership verification.
+An AI-powered Lost & Found platform that connects people who have lost belongings with finders through visual attribute extraction, explainable 5-factor matching, and privacy-preserving ownership verification.
 
 ## Core User Journey
 
-`Report Lost Item → Report Found Item → AI Matching → Ownership Verification → Notification → Item Recovery`
+`Report Lost Item -> Report Found Item -> AI Matching -> Ownership Verification -> Notification -> Item Recovery`
 
 ## Architecture & Tech Stack
 
-- **Frontend & Server API:** Next.js 15 (App Router, TypeScript, Tailwind CSS v4)
-- **Design System:** Reclaim Editorial Design System (`#FAF8F4` ivory, `#2D4A3E` botanical sage, `#B85D43` terracotta, Newsreader + Plus Jakarta Sans + Source Code Pro) + custom **Oops! Found It** pin emblem (`public/logo-mark.svg`)
-- **AI Intelligence:** Google Gemini API (`@google/genai`, `gemini-3.5-flash-lite`) via server-only Route Handlers with bounded parallel matching, rate limiting, structured logging, and a transparent **Deterministic Fallback Mode** when `GEMINI_API_KEY` is unset or rate-limited
-- **Auth & Password Security:** Firebase Authentication (Email/Password, Google Sign-In, gated Demo Workspace using Web Crypto PBKDF2-derived credentials — zero plaintext passwords in `localStorage`) + server-side `scrypt` + `timingSafeEqual` hashing (`src/utils/password.ts`) for Local Sandbox Mode + Cloud Firestore + `firestore.rules`
-- **Image Storage:** Vercel Blob (`@vercel/blob`) via `src/services/storage.ts` adapter
+- **Frontend & Server API:** Next.js 15 App Router, React 19, TypeScript, Tailwind CSS v4 (full-width accessible editorial canvas with Light & Dark themes)
+- **Theme & Role Switching:** Persistent WCAG 2.1 AA Light/Dark theme system (`src/utils/theme.ts`, `ThemeProvider`, CSS custom properties in `src/app/globals.css`) and serialized Owner (`seeker`) / Finder (`finder`) demo switching (`src/services/demo-session.ts`, `AuthProvider` switch mutex)
+- **Modular Feature Architecture:** Shared report form components (`src/components/ReportDetailsFields.tsx`), extracted dashboard panels (`src/components/dashboard/*`), decomposed recovery flow components (`src/components/matches/*`), unified API route guard (`src/services/api-guard.ts`), and decoupled sandbox handlers (`src/services/sandbox-handlers.ts`)
+- **Accessibility:** Semantic HTML5 landmarks (`header`, `nav`, `main`, `section`, `article`, `aside`, `fieldset`, `footer`), focus-trapped modals with focus restoration, keyboard `Escape` support, dual Light/Dark contrast compliance (`0` violations across `20` `axe-core` WCAG 2.1 AA scans), and `prefers-reduced-motion` support
+- **AI Intelligence:** Google Gemini API (`@google/genai`, `gemini-3.5-flash-lite`) via server-only Route Handlers with bounded parallel batching, timeout protection, structured logging, and a deterministic NLP fallback engine (`src/utils/scoring.ts`)
+- **Security & Auth:** Firebase Authentication (`RS256` JWT validation + `iat`/`auth_time`/`aud`/`iss` checks) + Cloud Firestore + `firestore.rules`; Local Sandbox Mode with `scrypt` + `timingSafeEqual` password hashing, AES-256-GCM server clue encryption (`VERIFICATION_SECRET` enforced in production), Same-Origin / `Sec-Fetch-Site` CSRF validation, strict SSRF host allowlist + remote fetch caps, magic-byte file verification, canonical local-media path containment, and redacted 5xx errors
+- **Image Storage:** Vercel Blob (`@vercel/blob`) with authenticated `/api/local-media/[filename]` local fallback
 
-## Key Features
+## Environment Configuration
 
-- **Lost & Found Intake:** Upload item photos for automatic Gemini visual attribute extraction (colors, brand/model, material, distinguishing marks) editable before submission.
-- **Configurable Hybrid Matching (`src/config/matching.ts`):** Evaluates opposite-type reports across 5 weighted dimensions (Visual `30%`, Description `25%`, Category `15%`, Location `15%`, Timeline `15%`) and explains why two reports match.
-- **Privacy-Preserving Ownership Verification:**
-  - Finders attach 1–3 private clues (`reports/{id}/private/verification`) and isolated server-sealed AES-256-GCM clues (`report_secrets/{id}`) — completely stripped from public `reports` listings.
-  - Server routes (`/api/match`, `/api/verify/questions`, `/api/verify/evaluate`) verify Firebase ID tokens and load authoritative Firestore records server-side with participant authorization and a 5-attempt cap per match.
-  - Gemini generates non-leaking verification questions and produces an **advisory-only** evaluation of claimant answers.
-  - **Mandatory Human Gate:** Only the Finder can manually approve ownership to unlock handoff instructions and mark the case **Recovered**.
-- **Hackathon Judge Demo Workspace:** Switch cleanly between **Demo Finder** and **Demo Seeker** (zero hardcoded passwords) and optionally load sample cases.
+Copy `.env.example` to `.env.local` (for local dev) or inject via container/cloud secret manager:
 
-## Quick Local Setup
+- `VERIFICATION_SECRET` — **Required in production** (`>= 32` characters, e.g., `openssl rand -hex 32`)
+- `GEMINI_API_KEY` — Optional (`deterministic-fallback` runs cleanly if omitted)
+- `NEXT_PUBLIC_FIREBASE_*` — Optional (Local Sandbox Mode runs cleanly if omitted)
+- `BLOB_READ_WRITE_TOKEN` — Optional (local disk upload adapter runs cleanly if omitted)
+- `ENABLE_DEMO_ACCOUNTS` / `NEXT_PUBLIC_ENABLE_DEMO_WORKSPACE` — Toggle Judge Demo Workspace (`true` by default for demos; set `false` in hardened production)
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-2. Copy `.env.example` to `.env.local` and fill in your environment variables:
-   - `GEMINI_API_KEY` (optional for Deterministic Fallback Mode; required for live Gemini Vision & reasoning)
-   - `NEXT_PUBLIC_FIREBASE_*` (optional for Local Sandbox Mode; required for live Firebase Auth & Firestore)
-   - `BLOB_READ_WRITE_TOKEN` (for Vercel Blob image uploads)
-   - `VERIFICATION_SECRET` (random 64-char hex string for AES-256-GCM clue sealing)
-3. Run development server:
-   ```bash
-   npm run dev
-   ```
-4. Typecheck, benchmark & build:
-   ```bash
-   npm run eval:matching
-   npm run typecheck
-   npm run build
-   ```
+## Quick Start & Commands
+
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Run typecheck and linter
+npm run typecheck
+npm run lint
+
+# 3. Run unit, business-logic & security tests (41/41 tests, 97.27% exercised line coverage)
+npm test
+npm run test:coverage
+
+# 4. Run offline matching precision/recall benchmark (100% F1, 0.544 separation gap)
+npm run eval:matching
+
+# 5. Build & run locally
+npm run build
+npm run start -- -H 127.0.0.1 -p 3000
+```
+
+## API Endpoints
+
+| Route | Auth | Protections | Purpose |
+|---|---|---|---|
+| `POST /api/upload` | Required | Same-Origin, Rate limit, magic-byte & size cap (`5 MB`) | Upload photograph cleanly |
+| `GET /api/local-media/[filename]` | Public media URL | Safe filename regex, canonical path containment, `CORP: same-origin` | Serve locally uploaded images |
+| `POST /api/analyze-image` | Required | Same-Origin, Rate limit, payload cap, SSRF URL allowlist | Extract item visual attributes |
+| `POST /api/seal-clues` | Required | Same-Origin, Rate limit, AES-256-GCM server encryption | Seal private finder clues & generate questions |
+| `POST /api/match` | Required | Same-Origin, Rate limit, owner check, bounded concurrency | Score & rank opposite-type matches |
+| `POST /api/verify/questions` | Required | Same-Origin, participant check | Generate non-leaking verification prompts |
+| `POST /api/verify/evaluate` | Required | Same-Origin, participant check, `5`-attempt cap | Evaluate claimant answers (advisory only) |
+| `GET/POST/PATCH /api/sandbox` | Public GET (stripped clues) / Session on write | Same-Origin on POST/PATCH, UID validation, `scrypt` | Local Sandbox persistence & auth |
+| `POST /api/demo-auth` | Env-gated | Same-Origin, Rate limit (`20/min`) | Check demo workspace availability |
 
 ## Repository Structure
 
-- `src/app/` — App Router pages (`/`, `/auth`, `/explore`, `/dashboard`, `/report/lost`, `/report/found`, `/matches/[id]`) & API Route Handlers (`/api/*`)
-- `src/components/` — Reusable UI components (`BrandLogo`, `Navbar`, `CaseCard`, `ConfidenceMeter`, `ImageUploadExtractor`, `AuthProvider`)
-- `src/config/` — Matching weights/thresholds and Firebase client config
-- `src/hooks/` — Shared client form hooks (`useReportDraft` for draft persistence & timezone-safe dates)
-- `src/services/` — Gemini AI, Blob/local storage, ID token verification, authoritative Firestore REST loader, and modular `data-client/` (`shared.ts`, `reports.ts`, `verification.ts`)
-- `src/utils/` — Scoring, `scrypt` password hashing, validation/sanitization, rate limiting, structured logging, and AES-256-GCM clue sealing
-- `firestore.rules` — Owner-isolated and finder-gated Firestore Security Rules
-- `PRD.md` — Locked Product Requirements Document
+```
+oopsfoundit/
+├── .github/workflows/ci.yml        # Typecheck, lint, audit, coverage, eval, build & Docker CI
+├── docs/                           # Architecture, deployment, quality, security, test & WCAG reports
+├── public/                         # Brand vector assets
+├── scripts/eval-matching.mjs       # Offline 16-case matching precision/recall benchmark
+├── src/
+│   ├── app/                        # Next.js 15 App Router pages & hardened Route Handlers (/api/*)
+│   ├── components/
+│   │   ├── dashboard/              # Extracted dashboard KPIs, match cards & alerts panels
+│   │   └── matches/                # Recovery stepper, Claimant Q&A, Finder gate & Pickup pass
+│   ├── config/                     # Centralized bounds, Firebase client, demo identities & scoring weights
+│   ├── hooks/                      # Draft persistence & client state hooks
+│   ├── services/                   # API guard, auth/JWT verifier, Gemini, Firestore, Blob & Sandbox
+│   ├── types/                      # Shared domain TypeScript interfaces
+│   └── utils/                      # Scoring, AES-256-GCM crypto, scrypt, CSRF/SSRF guards & theme utils
+├── tests/                          # Automated unit, business-logic, security & sandbox test suites (41 tests)
+├── Dockerfile                      # Multi-stage production container image
+├── firestore.rules                 # Zero-trust Firestore security rules for reports, secrets & matches
+└── next.config.ts                  # CSP, HSTS, X-Frame-Options & image/storage configuration
+```
 
-## Deployment Checklist (Vercel + Firebase)
+## Quality, Security, & Deployment Documentation
 
-1. Deploy `firestore.rules` and auth config to your Firebase project (`firebase deploy --only auth,firestore`).
-2. Add `GEMINI_API_KEY`, `NEXT_PUBLIC_FIREBASE_*`, `BLOB_READ_WRITE_TOKEN`, `VERIFICATION_SECRET`, `ENABLE_DEMO_ACCOUNTS=true`, and `NEXT_PUBLIC_ENABLE_DEMO_WORKSPACE=true` to your Vercel project environment variables.
-3. Deploy to Vercel (`vercel --prod` or connect your GitHub repository).
+- [Architecture Overview](docs/architecture.md)
+- [Deployment Guide (Docker / Cloud Run / Render / Vercel)](docs/deployment.md)
+- [Code Quality Report](docs/code-quality-report.md)
+- [Security Report](docs/security-report.md)
+- [Testing & Coverage Report](docs/testing-report.md)
+- [Accessibility Report (WCAG 2.1 AA)](docs/accessibility-report.md)
+
+## CI/CD Pipeline
+
+See [.github/workflows/ci.yml](.github/workflows/ci.yml) — executes `npm ci`, `npm run typecheck`, `npm run lint`, critical dependency audit (`npm audit --omit=dev --audit-level=critical`), `npm run test:coverage`, `npm run eval:matching`, `npm run build`, and `docker build`.

@@ -2,7 +2,7 @@
  * Authoritative server-side Firestore REST and Local Sandbox loaders for API routes.
  * Enforces ownership, match participant checks, and attempt limits using caller credentials.
  */
-import { SECURITY_LIMITS } from "@/config/limits";
+import { EXTERNAL_ENDPOINTS, SECURITY_LIMITS } from "@/config/limits";
 import type { VerifiedCaller } from "@/services/auth-verify";
 import { readLocalDb } from "@/services/local-store";
 import type { ItemReport, MatchRecord, ReportSecretRecord } from "@/types";
@@ -28,7 +28,7 @@ interface FirestoreDocument {
 function getFirestoreBaseUrl(): string | null {
   const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim();
   if (!projectId) return null;
-  return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
+  return `${EXTERNAL_ENDPOINTS.firestoreBasePrefix}${projectId}/databases/(default)/documents`;
 }
 
 export function decodeFirestoreValue(val: FirestoreValue | undefined): unknown {

@@ -1,4 +1,8 @@
-import crypto from "node:crypto";
+/**
+ * @module app/api/match/route
+ * Evaluates opposite-type reports using linear 5-factor deterministic pre-scoring
+ * followed by bounded-concurrency Gemini semantic refinement.
+ */
 import { NextRequest, NextResponse } from "next/server";
 import {
   API_PAYLOAD_LIMITS,
@@ -6,7 +10,7 @@ import {
   SECURITY_LIMITS,
 } from "@/config/limits";
 import { MATCHING_THRESHOLDS } from "@/config/matching";
-import { verifyRequestCaller } from "@/services/auth-verify";
+import { guardApiRoute } from "@/services/api-guard";
 import {
   fetchAuthoritativeCandidates,
   fetchAuthoritativeReport,
@@ -14,12 +18,8 @@ import {
 } from "@/services/firestore-server";
 import { evaluateMatchWithGemini } from "@/services/gemini";
 import type { ItemReport, MatchingMode, SubScores } from "@/types";
+import { createSafeErrorBody } from "@/utils/api-security";
 import { logApiEvent } from "@/utils/logger";
-import {
-  checkRateLimit,
-  getClientIp,
-  readBoundedJson,
-} from "@/utils/rate-limit";
 import {
   buildFallbackExplanation,
   computeDeterministicSubScores,
@@ -37,9 +37,6 @@ export interface RankedMatchResult {
   matchingMode: MatchingMode;
   verificationQuestions: string[];
 }
-
-const MATCH_BATCH_CONCURRENCY = SECURITY_LIMITS.matchBatchConcurrency;
-const GEMINI_PAIR_TIMEOUT_MS = SECURITY_LIMITS.geminiPairTimeoutMs;
 
 async function evaluatePairWithTimeout(
   lost: ItemReport,
@@ -65,7 +62,7 @@ async function evaluatePairWithTimeout(
         explanation: buildFallbackExplanation(lost, found, subScores),
         matchingMode: "deterministic-fallback",
       });
-    }, GEMINI_PAIR_TIMEOUT_MS);
+    }, SECURITY_LIMITS.geminiPairTimeoutMs);
   });
 
   try {
@@ -79,102 +76,43 @@ async function evaluatePairWithTimeout(
 }
 
 export async function POST(req: NextRequest) {
-  const startedAt = Date.now();
-  const requestId = crypto.randomUUID();
-
-  const caller = await verifyRequestCaller(req);
-  if (!caller) {
-    logApiEvent({
-      route: "/api/match",
-      requestId,
-      status: 401,
-      latencyMs: Date.now() - startedAt,
-    });
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const rl = checkRateLimit(
-    `match:${caller.uid}:${getClientIp(req)}`,
-    RATE_LIMITS.match.max,
-    RATE_LIMITS.match.windowMs
-  );
-  if (!rl.allowed) {
-    logApiEvent({
-      route: "/api/match",
-      requestId,
-      uid: caller.uid,
-      status: 429,
-      latencyMs: Date.now() - startedAt,
-    });
-    return NextResponse.json(
-      {
-        error: `Too many match scans. Please wait ${rl.retryAfterSeconds}s and try again.`,
-      },
-      {
-        status: 429,
-        headers: { "Retry-After": String(rl.retryAfterSeconds) },
-      }
-    );
-  }
-
-  const bodyResult = await readBoundedJson<{
+  const guard = await guardApiRoute<{
     sourceReportId?: string;
     candidateReportIds?: string[];
-  }>(req, API_PAYLOAD_LIMITS.defaultJsonBytes);
+  }>(req, {
+    route: "/api/match",
+    ratePrefix: "match",
+    rateLimit: RATE_LIMITS.match,
+    rateLimitMessage: (s) => `Too many match scans. Please wait ${s}s and try again.`,
+    maxJsonBytes: API_PAYLOAD_LIMITS.defaultJsonBytes,
+  });
+  if (!guard.ok) return guard.response;
 
-  if (!bodyResult.ok) {
-    logApiEvent({
-      route: "/api/match",
-      requestId,
-      uid: caller.uid,
-      status: bodyResult.status,
-      latencyMs: Date.now() - startedAt,
-    });
-    return NextResponse.json(
-      { error: bodyResult.error },
-      { status: bodyResult.status }
-    );
-  }
+  const { caller, body, requestId, startedAt } = guard;
 
   try {
     const sourceReportId =
-      typeof bodyResult.data.sourceReportId === "string"
-        ? bodyResult.data.sourceReportId.trim()
-        : "";
+      typeof body.sourceReportId === "string" ? body.sourceReportId.trim() : "";
     if (!sourceReportId) {
-      logApiEvent({
-        route: "/api/match",
-        requestId,
-        uid: caller.uid,
-        status: 400,
-        latencyMs: Date.now() - startedAt,
-      });
       return NextResponse.json(
         { error: "sourceReportId is required." },
         { status: 400 }
       );
     }
 
-    const source = await fetchAuthoritativeReport(caller, sourceReportId);
+    const source = await fetchAuthoritativeReport(caller!, sourceReportId);
     if (!source) {
-      logApiEvent({
-        route: "/api/match",
-        requestId,
-        uid: caller.uid,
-        status: 404,
-        latencyMs: Date.now() - startedAt,
-      });
       return NextResponse.json(
         { error: "Source report not found." },
         { status: 404 }
       );
     }
 
-    if (source.ownerId !== caller.uid) {
+    if (source.ownerId !== caller!.uid) {
       logApiEvent({
         route: "/api/match",
         requestId,
-        uid: caller.uid,
+        uid: caller!.uid,
         status: 403,
         latencyMs: Date.now() - startedAt,
       });
@@ -186,12 +124,8 @@ export async function POST(req: NextRequest) {
 
     const oppositeType = source.type === "lost" ? "found" : "lost";
     const [candidates, existingPairs] = await Promise.all([
-      fetchAuthoritativeCandidates(
-        caller,
-        oppositeType,
-        bodyResult.data.candidateReportIds
-      ),
-      fetchCallerExistingMatchPairs(caller),
+      fetchAuthoritativeCandidates(caller!, oppositeType, body.candidateReportIds),
+      fetchCallerExistingMatchPairs(caller!),
     ]);
 
     const eligible = candidates.filter((c) => {
@@ -215,18 +149,15 @@ export async function POST(req: NextRequest) {
       .filter((pair, _, arr) => !(pair.baseline < 0.2 && arr.length > 3));
 
     const evaluated: RankedMatchResult[] = [];
+    const batchSize = SECURITY_LIMITS.matchBatchConcurrency;
 
-    for (let i = 0; i < preScored.length; i += MATCH_BATCH_CONCURRENCY) {
-      const batch = preScored.slice(i, i + MATCH_BATCH_CONCURRENCY);
+    for (let i = 0; i < preScored.length; i += batchSize) {
+      const batch = preScored.slice(i, i + batchSize);
       const settled = await Promise.allSettled(
-        batch.map(async (pair) => {
-          const result = await evaluatePairWithTimeout(
-            pair.lost,
-            pair.found,
-            pair.subScores
-          );
-          return { pair, result };
-        })
+        batch.map(async (pair) => ({
+          pair,
+          result: await evaluatePairWithTimeout(pair.lost, pair.found, pair.subScores),
+        }))
       );
 
       for (const entry of settled) {
@@ -250,14 +181,16 @@ export async function POST(req: NextRequest) {
 
     evaluated.sort((a, b) => b.confidenceScore - a.confidenceScore);
 
-    const dominantMode = evaluated.some((m) => m.matchingMode === "gemini-ai")
+    const dominantMode: MatchingMode = evaluated.some(
+      (m) => m.matchingMode === "gemini-ai"
+    )
       ? "gemini-ai"
       : "deterministic-fallback";
 
     logApiEvent({
       route: "/api/match",
       requestId,
-      uid: caller.uid,
+      uid: caller!.uid,
       status: 200,
       latencyMs: Date.now() - startedAt,
       mode: dominantMode,
@@ -272,17 +205,15 @@ export async function POST(req: NextRequest) {
       matches: evaluated,
       thresholds: MATCHING_THRESHOLDS,
     });
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Matching evaluation failed.";
-    logApiEvent({
+  } catch {
+    const safe = createSafeErrorBody({
       route: "/api/match",
       requestId,
-      uid: caller.uid,
-      status: 500,
-      latencyMs: Date.now() - startedAt,
-      meta: { errorCode: "match_failed" },
+      uid: caller!.uid,
+      startedAt,
+      errorCode: "match_failed",
+      publicMessage: "Matching evaluation failed. Please retry.",
     });
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(safe.body, { status: safe.status });
   }
 }

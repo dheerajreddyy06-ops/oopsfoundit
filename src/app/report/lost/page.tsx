@@ -1,19 +1,30 @@
 "use client";
 
+/**
+ * @module app/report/lost/page
+ * Guided Lost Item intake flow with automatic draft saving, Gemini visual attribute
+ * extraction, opposite-type preview suggestions, and instant match scanning.
+ */
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Loader2, MapPin, ShieldAlert, ShieldCheck } from "lucide-react";
+import {
+  ArrowRight,
+  Loader2,
+  MapPin,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { ImageUploadExtractor } from "@/components/ImageUploadExtractor";
-import { FIELD_LIMITS, PAGINATION } from "@/config/limits";
-import { ITEM_CATEGORIES } from "@/config/matching";
+import { ReportDetailsFields } from "@/components/ReportDetailsFields";
+import { PAGINATION } from "@/config/limits";
 import { useReportDraft } from "@/hooks/useReportDraft";
 import {
   createReportAndRunMatching,
   listPublicReports,
 } from "@/services/data-client";
-import type { ItemCategory, ItemReport } from "@/types";
+import type { ItemReport } from "@/types";
 import { toSafeIsoDate } from "@/utils/validation";
 
 const DRAFT_KEY = "lfd_draft_lost_v1";
@@ -109,13 +120,10 @@ export default function ReportLostPage() {
           locationArea,
           locationLandmark,
         },
-        {
-          onProgress: (stage) => setSubmitStage(stage),
-        }
+        { onProgress: (stage) => setSubmitStage(stage) }
       );
 
       removeStoredDraft();
-
       await refreshNotifications();
 
       if (createdMatches.length > 0) {
@@ -132,9 +140,16 @@ export default function ReportLostPage() {
 
   if (authLoading) {
     return (
-      <div className="max-w-xl mx-auto px-4 py-16 flex flex-col items-center justify-center gap-3 text-center">
-        <Loader2 className="h-6 w-6 animate-spin text-[#2D4A3E]" />
-        <p className="text-sm text-[#5C5850]">Loading workspace...</p>
+      <div
+        role="status"
+        aria-live="polite"
+        className="max-w-xl mx-auto px-4 py-16 flex flex-col items-center justify-center gap-3 text-center"
+      >
+        <Loader2
+          className="h-6 w-6 animate-spin text-[var(--ofi-primary-ink)]"
+          aria-hidden="true"
+        />
+        <p className="text-sm text-[var(--ofi-stone)]">Loading workspace...</p>
       </div>
     );
   }
@@ -142,16 +157,13 @@ export default function ReportLostPage() {
   if (!user) {
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
-        <h1 className="font-serif text-3xl font-medium text-[#1F1E1B]">
+        <h1 className="font-serif text-3xl font-medium text-[var(--ofi-ink)]">
           Sign in to report what you lost
         </h1>
-        <p className="text-sm text-[#5C5850]">
+        <p className="text-sm text-[var(--ofi-stone)]">
           Sign in or click Demo mode so we can alert you as soon as a match is found.
         </p>
-        <Link
-          href="/auth"
-          className="inline-flex items-center justify-center min-h-[44px] rounded-[6px] bg-[#2D4A3E] px-5 text-sm font-medium text-white hover:bg-[#1E332A]"
-        >
+        <Link href="/auth" className="ofi-btn-primary">
           Sign in / Demo mode
         </Link>
       </div>
@@ -161,57 +173,55 @@ export default function ReportLostPage() {
   return (
     <div className="w-full px-4 sm:px-6 lg:px-10 py-8 lg:py-10">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left Guided Context */}
         <aside className="lg:col-span-4 space-y-5">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-medium uppercase tracking-wider text-[#7D3926]">
+              <span className="text-xs font-medium uppercase tracking-wider text-[var(--ofi-secondary-ink)]">
                 Report · AI Match · Verify
               </span>
               {draftRestored && (
-                <span className="inline-flex items-center gap-2 rounded-full bg-[#F5F1E8] border border-[#E4DFD3] px-3 py-0.5 text-[11px] font-medium text-[#1F1E1B]">
+                <span className="inline-flex items-center gap-2 rounded-full bg-[var(--ofi-oat-low)] border border-[var(--ofi-border)] px-3 py-0.5 text-[11px] font-medium text-[var(--ofi-ink)]">
                   <span>Draft restored</span>
                   <button
                     type="button"
                     onClick={() => clearDraft(() => setError(null))}
-                    className="text-[#7D3926] hover:underline cursor-pointer"
+                    className="text-[var(--ofi-secondary-ink)] hover:underline cursor-pointer"
                   >
                     Clear
                   </button>
                 </span>
               )}
             </div>
-            <h1 className="font-serif text-[30px] lg:text-[38px] font-medium tracking-tight text-[#1F1E1B] leading-[1.15]">
+            <h1 className="font-serif text-[30px] lg:text-[38px] font-medium tracking-tight text-[var(--ofi-ink)] leading-[1.15]">
               Tell us what went missing.
             </h1>
-            <p className="text-sm text-[#5C5850] leading-relaxed">
+            <p className="text-sm text-[var(--ofi-stone)] leading-relaxed">
               A few clear details help Gemini match your belonging accurately.
               Private verification clues remain hidden until confirmed.
             </p>
           </div>
 
-          {/* Segmented Lost / Found Switcher */}
           <div
-            className="inline-flex p-1 rounded-[6px] bg-[#F5F1E8] border border-[#E4DFD3] w-fit"
+            className="inline-flex p-1 rounded-[6px] bg-[var(--ofi-oat-low)] border border-[var(--ofi-border)] w-fit"
             role="group"
             aria-label="Report type"
           >
             <span
               aria-current="page"
-              className="inline-flex items-center min-h-[40px] px-4 rounded-[4px] bg-white text-[#1F1E1B] border border-[#E4DFD3] text-[13px] font-medium"
+              className="inline-flex items-center min-h-[40px] px-4 rounded-[4px] bg-[var(--ofi-surface)] text-[var(--ofi-ink)] border border-[var(--ofi-border)] text-[13px] font-medium"
             >
               I lost an item
             </span>
             <Link
               href="/report/found"
-              className="inline-flex items-center min-h-[40px] px-4 rounded-[4px] text-[#5C5850] hover:text-[#1F1E1B] text-[13px] font-medium"
+              className="inline-flex items-center min-h-[40px] px-4 rounded-[4px] text-[var(--ofi-stone)] hover:text-[var(--ofi-ink)] text-[13px] font-medium"
             >
               I found an item
             </Link>
           </div>
 
-          <div className="rounded-[8px] border border-[#E4DFD3] bg-[#F7EAE6]/60 px-4 py-3 text-xs text-[#7D3926] flex items-start gap-2.5 leading-relaxed">
-            <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
+          <div className="rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-secondary-container)] px-4 py-3 text-xs text-[var(--ofi-secondary-ink)] flex items-start gap-2.5 leading-relaxed">
+            <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>
               Privacy tip: Never post serial numbers, ID numbers, phone numbers,
               or home addresses publicly.
@@ -219,39 +229,39 @@ export default function ReportLostPage() {
           </div>
 
           {existingFound.length > 0 && (
-            <div className="rounded-[10px] border border-[#E4DFD3] bg-[#F5F1E8] p-4 space-y-3">
+            <div className="ofi-card-muted p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-serif text-base font-medium text-[#1F1E1B]">
+                <h2 className="font-serif text-base font-medium text-[var(--ofi-ink)]">
                   Already found? Check these first
                 </h2>
                 <Link
                   href="/explore"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[#7D3926] hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ofi-secondary-ink)] hover:underline"
                 >
                   <span>Browse all</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </Link>
               </div>
               <div className="space-y-2">
                 {existingFound.map((item) => (
                   <div
                     key={item.id}
-                    className="rounded-[6px] border border-[#E4DFD3] bg-white p-3 flex items-center justify-between gap-3"
+                    className="rounded-[6px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] p-3 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <p className="font-serif text-sm font-medium text-[#1F1E1B] truncate">
+                      <p className="font-serif text-sm font-medium text-[var(--ofi-ink)] truncate">
                         {item.title}
                       </p>
-                      <p className="text-[11px] text-[#5C5850] inline-flex items-center gap-1 mt-0.5 truncate max-w-full">
-                        <MapPin className="h-3 w-3 shrink-0" />
+                      <p className="text-[11px] text-[var(--ofi-stone)] inline-flex items-center gap-1 mt-0.5 truncate max-w-full">
+                        <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
                         <span className="truncate">{item.locationArea}</span>
                       </p>
                     </div>
                     <Link
                       href={`/explore?claim=${encodeURIComponent(item.id)}`}
-                      className="shrink-0 inline-flex items-center gap-1 min-h-[36px] rounded-[6px] bg-[#2D4A3E] px-3 text-[11px] font-medium text-white hover:bg-[#1E332A]"
+                      className="shrink-0 ofi-btn-primary min-h-[36px] px-3 text-[11px]"
                     >
-                      <ShieldCheck className="h-3 w-3" />
+                      <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                       <span>This is mine</span>
                     </Link>
                   </div>
@@ -261,13 +271,12 @@ export default function ReportLostPage() {
           )}
         </aside>
 
-        {/* Right Guided Form Card */}
-        <section className="lg:col-span-8 bg-white border border-[#E4DFD3] rounded-[10px] p-6 lg:p-8 space-y-6">
+        <section
+          aria-label="Lost item report form"
+          className="lg:col-span-8 ofi-card p-6 lg:p-8 space-y-6"
+        >
           {error && (
-            <div
-              role="alert"
-              className="rounded-[6px] border border-[#A63D2D]/30 bg-[#FAE8E4] p-4 text-sm text-[#7A281C]"
-            >
+            <div role="alert" className="ofi-alert-error">
               {error}
             </div>
           )}
@@ -282,133 +291,31 @@ export default function ReportLostPage() {
               onBusyChange={setMediaBusy}
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label
-                  htmlFor="lost-title"
-                  className="block text-[13px] font-medium text-[#1F1E1B] mb-1.5"
-                >
-                  Item name *
-                </label>
-                <input
-                  id="lost-title"
-                  name="lost-title"
-                  type="text"
-                  required
-                  maxLength={FIELD_LIMITS.title}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g., Black Sony Headphones"
-                  className="min-h-[44px] w-full rounded-[6px] border border-[#E4DFD3] bg-white px-3.5 py-2 text-sm text-[#1F1E1B] placeholder:text-[#78736A] focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
-                />
-              </div>
+            <ReportDetailsFields
+              prefix="lost"
+              title={title}
+              onTitleChange={setTitle}
+              titlePlaceholder="e.g., Black Sony Headphones"
+              category={category}
+              onCategoryChange={setCategory}
+              locationArea={locationArea}
+              onLocationAreaChange={setLocationArea}
+              locationAreaLabel="Last seen location"
+              locationLandmark={locationLandmark}
+              onLocationLandmarkChange={setLocationLandmark}
+              locationLandmarkPlaceholder="e.g., Room 24 desk or coffee kiosk"
+              eventDate={eventDate}
+              onEventDateChange={setEventDate}
+              eventDateLabel="Date & approximate time"
+              description={description}
+              onDescriptionChange={setDescription}
+              descriptionPlaceholder="Color, material, case, or anything helpful..."
+            />
 
-              <div>
-                <label
-                  htmlFor="lost-category"
-                  className="block text-[13px] font-medium text-[#1F1E1B] mb-1.5"
-                >
-                  Category *
-                </label>
-                <select
-                  id="lost-category"
-                  name="lost-category"
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value as ItemCategory)}
-                  className="min-h-[44px] w-full rounded-[6px] border border-[#E4DFD3] bg-white px-3.5 py-2 text-sm text-[#1F1E1B] focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
-                >
-                  {ITEM_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label
-                  htmlFor="lost-location-area"
-                  className="block text-[13px] font-medium text-[#1F1E1B] mb-1.5"
-                >
-                  Last seen location *
-                </label>
-                <input
-                  id="lost-location-area"
-                  name="lost-location-area"
-                  type="text"
-                  required
-                  maxLength={FIELD_LIMITS.locationArea}
-                  value={locationArea}
-                  onChange={(e) => setLocationArea(e.target.value)}
-                  placeholder="e.g., Central Station"
-                  className="min-h-[44px] w-full rounded-[6px] border border-[#E4DFD3] bg-white px-3.5 py-2 text-sm text-[#1F1E1B] placeholder:text-[#78736A] focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="lost-location-landmark"
-                  className="block text-[13px] font-medium text-[#1F1E1B] mb-1.5"
-                >
-                  Specific spot / landmark (optional)
-                </label>
-                <input
-                  id="lost-location-landmark"
-                  name="lost-location-landmark"
-                  type="text"
-                  maxLength={FIELD_LIMITS.locationLandmark}
-                  value={locationLandmark}
-                  onChange={(e) => setLocationLandmark(e.target.value)}
-                  placeholder="e.g., Room 24 desk or coffee kiosk"
-                  className="min-h-[44px] w-full rounded-[6px] border border-[#E4DFD3] bg-white px-3.5 py-2 text-sm text-[#1F1E1B] placeholder:text-[#78736A] focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="lost-event-date"
-                className="block text-[13px] font-medium text-[#1F1E1B] mb-1.5"
-              >
-                Date &amp; approximate time *
-              </label>
-              <input
-                id="lost-event-date"
-                name="lost-event-date"
-                type="datetime-local"
-                required
-                value={eventDate}
-                onChange={(e) => setEventDate(e.target.value)}
-                className="min-h-[44px] w-full sm:w-1/2 rounded-[6px] border border-[#E4DFD3] bg-white px-3.5 py-2 text-sm text-[#1F1E1B] tabular-nums focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="lost-description"
-                className="block text-[13px] font-medium text-[#1F1E1B] mb-1.5"
-              >
-                Distinctive details *
-              </label>
-              <textarea
-                id="lost-description"
-                name="lost-description"
-                required
-                rows={3}
-                maxLength={FIELD_LIMITS.description}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Color, material, case, or anything helpful..."
-                className="w-full rounded-[6px] border border-[#E4DFD3] bg-white px-3.5 py-2.5 text-sm text-[#1F1E1B] placeholder:text-[#78736A] focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
-              />
-            </div>
-
-            <div className="pt-4 border-t border-[#E4DFD3] flex flex-wrap items-center justify-between gap-3">
+            <div className="pt-4 border-t border-[var(--ofi-border)] flex flex-wrap items-center justify-between gap-3">
               <Link
                 href="/dashboard"
-                className="inline-flex items-center min-h-[44px] px-3 text-sm font-medium text-[#5C5850] hover:text-[#1F1E1B]"
+                className="inline-flex items-center min-h-[44px] px-3 text-sm font-medium text-[var(--ofi-stone)] hover:text-[var(--ofi-ink)]"
               >
                 Cancel
               </Link>
@@ -416,10 +323,10 @@ export default function ReportLostPage() {
                 type="submit"
                 disabled={submitting || mediaBusy}
                 aria-busy={submitting || mediaBusy}
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] rounded-[6px] bg-[#2D4A3E] px-6 py-2.5 text-sm font-medium text-white hover:bg-[#1E332A] transition-colors cursor-pointer disabled:opacity-60"
+                className="ofi-btn-primary px-6"
               >
                 {(submitting || mediaBusy) && (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 )}
                 <span>
                   {mediaBusy

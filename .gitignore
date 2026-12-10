@@ -20,6 +20,11 @@ firestore-debug.log
 .env.local
 .env.*.local
 
+# Test & verification outputs
+coverage/
+playwright-report/
+.playwright-mcp/
+
 # Local sandbox database & logs
 .local-demo-db.json
 .local-uploads/

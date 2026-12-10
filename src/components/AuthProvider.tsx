@@ -1,11 +1,17 @@
 "use client";
 
+/**
+ * @module components/AuthProvider
+ * Global client authentication context supporting Firebase Auth (Email/Google),
+ * Local Sandbox sessions, and serialized one-click Owner/Finder demo switching.
+ */
 import React, {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -19,7 +25,7 @@ import {
   updateProfile,
   type User,
 } from "firebase/auth";
-import { getDemoIdentity } from "@/config/demo";
+import { getDemoIdentity, type DemoPersona } from "@/config/demo";
 import {
   getFirebaseAuth,
   getGoogleProvider,
@@ -30,19 +36,19 @@ import {
   upsertUserProfile,
   type CallerSession,
 } from "@/services/data-client";
-import type { UserProfile } from "@/types";
 import {
-  deriveDemoSecret,
-  formatAuthError,
-  parseJsonSafe,
-} from "@/utils/auth-helpers";
+  SANDBOX_STORAGE_KEY,
+  authenticateDemoPersona,
+} from "@/services/demo-session";
+import type { UserProfile } from "@/types";
+import { formatAuthError, parseJsonSafe } from "@/utils/auth-helpers";
 
 export interface ActiveUser {
   uid: string;
   email: string;
   displayName: string;
   isDemo: boolean;
-  demoPersona?: "seeker" | "finder";
+  demoPersona?: DemoPersona;
 }
 
 interface AuthContextValue {
@@ -50,6 +56,9 @@ interface AuthContextValue {
   loading: boolean;
   isFirebaseMode: boolean;
   demoWorkspaceEnabled: boolean;
+  switchingPersona: DemoPersona | null;
+  switchError: string | null;
+  clearSwitchError: () => void;
   unreadNotifications: number;
   refreshNotifications: () => Promise<void>;
   setUnreadNotificationsCount: (count: number) => void;
@@ -61,22 +70,44 @@ interface AuthContextValue {
     displayName: string
   ) => Promise<void>;
   signInGoogle: () => Promise<boolean>;
-  enterDemoPersona: (persona: "seeker" | "finder") => Promise<void>;
+  enterDemoPersona: (persona: DemoPersona) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const SANDBOX_STORAGE_KEY = "lfd_sandbox_user_v1";
-const LEGACY_DEMO_CREDS_PREFIX = "lfd_demo_ephemeral_v1_";
-const DEMO_SEED_PREFIX = "lfd_demo_seed_v2_";
+function detectFirebaseDemoPersona(email: string | null): DemoPersona | undefined {
+  if (!email) return undefined;
+  if (email.includes("demo.finder")) return "finder";
+  if (email.includes("demo.seeker")) return "seeker";
+  return undefined;
+}
+
+function buildActiveUserFromFirebase(fbUser: User): ActiveUser {
+  const persona = detectFirebaseDemoPersona(fbUser.email);
+  const demoFallbackName = persona ? getDemoIdentity(persona).displayName : null;
+  return {
+    uid: fbUser.uid,
+    email: fbUser.email || "",
+    displayName:
+      fbUser.displayName ||
+      demoFallbackName ||
+      fbUser.email?.split("@")[0] ||
+      "Community Member",
+    isDemo: Boolean(persona),
+    demoPersona: persona,
+  };
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<ActiveUser | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [switchingPersona, setSwitchingPersona] = useState<DemoPersona | null>(null);
+  const [switchError, setSwitchError] = useState<string | null>(null);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
+  const switchQueueRef = useRef<Promise<void>>(Promise.resolve());
   const isFirebaseMode = isFirebaseConfigured();
   const demoWorkspaceEnabled =
     process.env.NEXT_PUBLIC_ENABLE_DEMO_WORKSPACE !== "false";
@@ -88,12 +119,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         uid: active.uid,
         email: active.email,
         displayName: active.displayName,
-        getIdToken: async () => {
-          if (fbUser) {
-            return fbUser.getIdToken();
-          }
-          return null;
-        },
+        getIdToken: async () => (fbUser ? fbUser.getIdToken() : null),
       };
     },
     []
@@ -109,83 +135,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const count = await getUnreadNotificationCount(session);
       setUnreadNotifications(count);
     } catch {
-      // Ignore silent polling errors
+      // Non-blocking polling tolerance
     }
   }, [firebaseUser, makeSessionFromUser, user]);
 
   useEffect(() => {
-    if (isFirebaseMode) {
-      const auth = getFirebaseAuth();
-      if (!auth) {
-        setLoading(false);
-        return;
+    if (!isFirebaseMode) {
+      try {
+        const raw = window.localStorage.getItem(SANDBOX_STORAGE_KEY);
+        if (raw) setUser(JSON.parse(raw) as ActiveUser);
+      } catch {
+        // Ignore corrupted sandbox cache
       }
-      getRedirectResult(auth)
-        .then(async (redirectCred) => {
-          if (!redirectCred?.user) return;
-          const fbUser = redirectCred.user;
-          const active: ActiveUser = {
-            uid: fbUser.uid,
-            email: fbUser.email || "",
-            displayName:
-              fbUser.displayName || fbUser.email?.split("@")[0] || "Community Member",
-            isDemo: false,
-          };
-          setFirebaseUser(fbUser);
-          setUser(active);
-          const session = makeSessionFromUser(active, fbUser);
-          if (session) {
-            try {
-              await upsertUserProfile(session, {
-                uid: fbUser.uid,
-                displayName: active.displayName,
-                email: active.email,
-                photoURL: fbUser.photoURL,
-                isDemo: false,
-                createdAt: new Date().toISOString(),
-              });
-            } catch {
-              // Non-blocking profile sync
-            }
-          }
-        })
-        .catch(() => {
-          // Ignore silent redirect check failures
-        });
+      setLoading(false);
+      return;
+    }
 
-      const unsub = onAuthStateChanged(auth, (fbUser) => {
-        setFirebaseUser(fbUser);
-        if (fbUser) {
-          const persona = fbUser.email?.includes("demo.finder")
-            ? "finder"
-            : fbUser.email?.includes("demo.seeker")
-              ? "seeker"
-              : undefined;
-          setUser({
-            uid: fbUser.uid,
-            email: fbUser.email || "",
-            displayName: fbUser.displayName || fbUser.email?.split("@")[0] || "User",
-            isDemo: Boolean(persona),
-            demoPersona: persona,
-          });
-        } else {
-          setUser(null);
+    const auth = getFirebaseAuth();
+    if (!auth) {
+      setLoading(false);
+      return;
+    }
+
+    getRedirectResult(auth)
+      .then(async (redirectCred) => {
+        if (!redirectCred?.user) return;
+        const active = buildActiveUserFromFirebase(redirectCred.user);
+        setFirebaseUser(redirectCred.user);
+        setUser(active);
+        const session = makeSessionFromUser(active, redirectCred.user);
+        if (session) {
+          upsertUserProfile(session, {
+            uid: active.uid,
+            displayName: active.displayName,
+            email: active.email,
+            photoURL: redirectCred.user.photoURL,
+            isDemo: active.isDemo,
+            createdAt: new Date().toISOString(),
+          }).catch(() => {});
         }
-        setLoading(false);
-      });
-      return () => unsub();
-    }
+      })
+      .catch(() => {});
 
-    // Local Sandbox Mode hydration
-    try {
-      const raw = window.localStorage.getItem(SANDBOX_STORAGE_KEY);
-      if (raw) {
-        setUser(JSON.parse(raw) as ActiveUser);
-      }
-    } catch {
-      // ignore invalid storage
-    }
-    setLoading(false);
+    const unsub = onAuthStateChanged(auth, (fbUser) => {
+      setFirebaseUser(fbUser);
+      setUser(fbUser ? buildActiveUserFromFirebase(fbUser) : null);
+      setLoading(false);
+    });
+    return () => unsub();
   }, [isFirebaseMode, makeSessionFromUser]);
 
   useEffect(() => {
@@ -203,19 +200,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const auth = getFirebaseAuth();
         if (!auth) throw new Error("Firebase Auth is not initialized.");
         try {
-          const cred = await signInWithEmailAndPassword(
-            auth,
-            cleanEmail,
-            password
-          );
+          const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
           setFirebaseUser(cred.user);
-          setUser({
-            uid: cred.user.uid,
-            email: cred.user.email || cleanEmail,
-            displayName:
-              cred.user.displayName || cleanEmail.split("@")[0] || "User",
-            isDemo: false,
-          });
+          setUser(buildActiveUserFromFirebase(cred.user));
         } catch (err) {
           throw formatAuthError(err);
         }
@@ -231,10 +218,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           password,
         }),
       });
-      const data = await parseJsonSafe<{
-        user?: UserProfile;
-        error?: string;
-      }>(res);
+      const data = await parseJsonSafe<{ user?: UserProfile; error?: string }>(res);
       if (!res.ok || !data.user) {
         throw new Error(data.error || "Invalid email or password.");
       }
@@ -258,19 +242,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!auth) throw new Error("Firebase Auth is not initialized.");
         let cred;
         try {
-          cred = await createUserWithEmailAndPassword(
-            auth,
-            cleanEmail,
-            password
-          );
+          cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
         } catch (err) {
           throw formatAuthError(err);
         }
         const finalName = displayName.trim() || cleanEmail.split("@")[0];
         if (displayName.trim()) {
-          await updateProfile(cred.user, { displayName: finalName }).catch(
-            () => {}
-          );
+          await updateProfile(cred.user, { displayName: finalName }).catch(() => {});
         }
         const active: ActiveUser = {
           uid: cred.user.uid,
@@ -282,18 +260,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(active);
         const session = makeSessionFromUser(active, cred.user);
         if (session) {
-          try {
-            await upsertUserProfile(session, {
-              uid: cred.user.uid,
-              displayName: finalName,
-              email: cred.user.email || cleanEmail,
-              photoURL: null,
-              isDemo: false,
-              createdAt: new Date().toISOString(),
-            });
-          } catch {
-            // Non-blocking profile sync
-          }
+          upsertUserProfile(session, {
+            uid: cred.user.uid,
+            displayName: finalName,
+            email: active.email,
+            photoURL: null,
+            isDemo: false,
+            createdAt: new Date().toISOString(),
+          }).catch(() => {});
         }
         return;
       }
@@ -308,10 +282,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           displayName,
         }),
       });
-      const data = await parseJsonSafe<{
-        user?: UserProfile;
-        error?: string;
-      }>(res);
+      const data = await parseJsonSafe<{ user?: UserProfile; error?: string }>(res);
       if (!res.ok || !data.user) {
         throw new Error(data.error || "Registration failed.");
       }
@@ -330,7 +301,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signInGoogle = useCallback(async (): Promise<boolean> => {
     if (!isFirebaseMode) {
       throw new Error(
-        "Google Sign-In requires Firebase credentials in .env.local. Use Email Sign-In or the Demo Workspace in Local Sandbox Mode."
+        "Google Sign-In requires Firebase credentials in .env.local. Use Email Sign-In or the Demo Workspace."
       );
     }
     const auth = getFirebaseAuth();
@@ -354,165 +325,67 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw formatAuthError(err);
     }
 
-    const active: ActiveUser = {
-      uid: cred.user.uid,
-      email: cred.user.email || "",
-      displayName: cred.user.displayName || "Community Member",
-      isDemo: false,
-    };
+    const active = buildActiveUserFromFirebase(cred.user);
     setFirebaseUser(cred.user);
     setUser(active);
-
     const session = makeSessionFromUser(active, cred.user);
     if (session) {
-      try {
-        await upsertUserProfile(session, {
-          uid: cred.user.uid,
-          displayName: active.displayName,
-          email: active.email,
-          photoURL: cred.user.photoURL,
-          isDemo: false,
-          createdAt: new Date().toISOString(),
-        });
-      } catch {
-        // Non-blocking profile sync
-      }
+      upsertUserProfile(session, {
+        uid: cred.user.uid,
+        displayName: active.displayName,
+        email: active.email,
+        photoURL: cred.user.photoURL,
+        isDemo: false,
+        createdAt: new Date().toISOString(),
+      }).catch(() => {});
     }
     return true;
   }, [isFirebaseMode, makeSessionFromUser]);
 
   const enterDemoPersona = useCallback(
-    async (persona: "seeker" | "finder") => {
-      const checkRes = await fetch("/api/demo-auth", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ persona }),
-      });
-      if (!checkRes.ok) {
-        const err = await parseJsonSafe<{ error?: string }>(checkRes);
-        throw new Error(err.error || "Demo Workspace is currently disabled.");
-      }
-
-      const identity = getDemoIdentity(persona);
-
-      if (isFirebaseMode) {
-        const auth = getFirebaseAuth();
-        if (!auth) throw new Error("Firebase Auth unavailable.");
-
-        // Remove any legacy keys so zero plaintext demo passwords stay in browser storage
-        window.localStorage.removeItem(`${LEGACY_DEMO_CREDS_PREFIX}${persona}`);
-
-        const seedKey = `${DEMO_SEED_PREFIX}${persona}`;
-        const seedRaw = window.localStorage.getItem(seedKey);
-
-        if (seedRaw) {
-          try {
-            const parsed = JSON.parse(seedRaw) as { email?: string; salt?: string };
-            if (parsed.email && parsed.salt) {
-              const derivedPass = await deriveDemoSecret(parsed.salt, persona);
-              const cred = await signInWithEmailAndPassword(
-                auth,
-                parsed.email,
-                derivedPass
-              );
-              const active: ActiveUser = {
-                uid: cred.user.uid,
-                email: parsed.email,
-                displayName: cred.user.displayName || identity.displayName,
-                isDemo: true,
-                demoPersona: persona,
-              };
-              setFirebaseUser(cred.user);
-              setUser(active);
-              return;
-            }
-          } catch {
-            // Seed failed or was invalidated — rotate cleanly to a fresh demo identity below
-            window.localStorage.removeItem(seedKey);
-          }
-        }
-
-        const randSuffix = crypto.randomUUID().slice(0, 8);
-        const ephemeralEmail = `demo.${persona}.${randSuffix}@casefile-demo.local`;
-        const saltBytes = crypto.getRandomValues(new Uint8Array(16));
-        const salt = Array.from(saltBytes)
-          .map((b) => b.toString(16).padStart(2, "0"))
-          .join("");
-
-        try {
-          const derivedPass = await deriveDemoSecret(salt, persona);
-          const cred = await createUserWithEmailAndPassword(
-            auth,
-            ephemeralEmail,
-            derivedPass
-          );
-          window.localStorage.setItem(
-            seedKey,
-            JSON.stringify({ email: ephemeralEmail, salt })
-          );
-          await updateProfile(cred.user, {
-            displayName: identity.displayName,
-          }).catch(() => {});
-
-          const active: ActiveUser = {
-            uid: cred.user.uid,
-            email: ephemeralEmail,
-            displayName: identity.displayName,
-            isDemo: true,
-            demoPersona: persona,
-          };
-          setFirebaseUser(cred.user);
-          setUser(active);
-
-          const session = makeSessionFromUser(active, cred.user);
-          if (session) {
-            try {
-              await upsertUserProfile(session, {
-                uid: cred.user.uid,
-                displayName: identity.displayName,
-                email: ephemeralEmail,
-                photoURL: null,
-                isDemo: true,
-                createdAt: new Date().toISOString(),
-              });
-            } catch {
-              // Non-blocking profile sync
-            }
-          }
-        } catch (err) {
-          throw formatAuthError(err);
-        }
+    async (persona: DemoPersona) => {
+      if (user?.isDemo && user.demoPersona === persona) {
+        setSwitchError(null);
         return;
       }
 
-      const active: ActiveUser = {
-        uid: identity.uid,
-        email: identity.email,
-        displayName: identity.displayName,
-        isDemo: true,
-        demoPersona: persona,
-      };
-      window.localStorage.setItem(SANDBOX_STORAGE_KEY, JSON.stringify(active));
-      setUser(active);
-      const session = makeSessionFromUser(active, null);
-      if (session) {
-        await upsertUserProfile(session, {
-          uid: active.uid,
-          displayName: active.displayName,
-          email: active.email,
-          photoURL: null,
-          isDemo: true,
-          createdAt: new Date().toISOString(),
-        });
-      }
+      const task = switchQueueRef.current.then(async () => {
+        setSwitchError(null);
+        setSwitchingPersona(persona);
+        try {
+          const result = await authenticateDemoPersona(persona, isFirebaseMode);
+          setFirebaseUser(result.firebaseUser);
+          setUser({
+            uid: result.uid,
+            email: result.email,
+            displayName: result.displayName,
+            isDemo: true,
+            demoPersona: result.demoPersona,
+          });
+        } catch (err) {
+          const msg =
+            err instanceof Error
+              ? err.message
+              : "Could not switch between Owner and Finder mode.";
+          setSwitchError(msg);
+          throw err;
+        } finally {
+          setSwitchingPersona(null);
+        }
+      });
+
+      switchQueueRef.current = task.catch(() => {});
+      return task;
     },
-    [isFirebaseMode, makeSessionFromUser]
+    [isFirebaseMode, user?.demoPersona, user?.isDemo]
   );
 
   const signOut = useCallback(async () => {
+    setSwitchError(null);
     if (isFirebaseMode) {
       const auth = getFirebaseAuth();
       if (auth) await firebaseSignOut(auth);
+      setFirebaseUser(null);
       setUser(null);
       return;
     }
@@ -520,6 +393,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, [isFirebaseMode]);
 
+  const clearSwitchError = useCallback(() => setSwitchError(null), []);
   const getCallerSession = useCallback(
     () => makeSessionFromUser(user, firebaseUser),
     [firebaseUser, makeSessionFromUser, user]
@@ -531,6 +405,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       loading,
       isFirebaseMode,
       demoWorkspaceEnabled,
+      switchingPersona,
+      switchError,
+      clearSwitchError,
       unreadNotifications,
       refreshNotifications,
       setUnreadNotificationsCount: setUnreadNotifications,
@@ -542,18 +419,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signOut,
     }),
     [
-      user,
-      loading,
-      isFirebaseMode,
+      clearSwitchError,
       demoWorkspaceEnabled,
-      unreadNotifications,
-      refreshNotifications,
-      getCallerSession,
-      signInEmail,
-      registerEmail,
-      signInGoogle,
       enterDemoPersona,
+      getCallerSession,
+      isFirebaseMode,
+      loading,
+      refreshNotifications,
+      registerEmail,
+      signInEmail,
+      signInGoogle,
       signOut,
+      switchError,
+      switchingPersona,
+      unreadNotifications,
+      user,
     ]
   );
 

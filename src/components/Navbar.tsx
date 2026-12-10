@@ -1,58 +1,88 @@
 "use client";
 
-import React, { useState } from "react";
+/**
+ * @module components/Navbar
+ * Persistent navigation header with active route state, accessible alerts link,
+ * one-click Owner/Finder demo role switcher, and Light/Dark theme toggle.
+ */
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, Menu, UserCheck, X } from "lucide-react";
+import {
+  Bell,
+  Loader2,
+  Menu,
+  Moon,
+  Sun,
+  UserCheck,
+  X,
+} from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { BrandLogo } from "@/components/BrandLogo";
+import { useTheme } from "@/components/ThemeProvider";
+import type { DemoPersona } from "@/config/demo";
+
+const NAV_ITEMS = [
+  { href: "/", label: "Overview", match: (p: string) => p === "/" },
+  { href: "/explore", label: "Browse", match: (p: string) => p === "/explore" },
+  {
+    href: "/report/lost",
+    label: "Report item",
+    match: (p: string) => p.startsWith("/report"),
+  },
+  {
+    href: "/dashboard",
+    label: "Dashboard",
+    match: (p: string) => p.startsWith("/dashboard") || p.startsWith("/matches"),
+  },
+] as const;
 
 export function Navbar() {
   const pathname = usePathname();
   const {
     user,
     demoWorkspaceEnabled,
+    switchingPersona,
+    switchError,
+    clearSwitchError,
     unreadNotifications,
     enterDemoPersona,
     signOut,
   } = useAuth();
+  const { theme, mounted, toggleTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [switching, setSwitching] = useState(false);
+  const menuBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  const navItems = [
-    { href: "/", label: "Overview", match: (p: string) => p === "/" },
-    {
-      href: "/explore",
-      label: "Browse",
-      match: (p: string) => p === "/explore",
-    },
-    {
-      href: "/report/lost",
-      label: "Report item",
-      match: (p: string) => p.startsWith("/report"),
-    },
-    {
-      href: "/dashboard",
-      label: "Dashboard",
-      match: (p: string) => p.startsWith("/dashboard") || p.startsWith("/matches"),
-    },
-  ];
+  useEffect(() => {
+    if (!mobileOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setMobileOpen(false);
+        menuBtnRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
 
-  async function handleQuickSwitch(persona: "seeker" | "finder") {
-    setSwitching(true);
+  async function handleQuickSwitch(persona: DemoPersona) {
     try {
       await enterDemoPersona(persona);
-    } finally {
-      setSwitching(false);
+    } catch {
+      // switchError state inside AuthProvider renders visible alert feedback
     }
   }
 
+  const showRoleSwitcher = demoWorkspaceEnabled && (!user || user.isDemo);
+  const isDark = mounted && theme === "dark";
+  const themeLabel = isDark ? "Switch to light mode" : "Switch to dark mode";
+
   return (
-    <header className="sticky top-0 z-40 h-20 bg-[#FAF8F4]/95 backdrop-blur-sm border-b border-[#E4DFD3]">
-      <div className="w-full h-full px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-4">
+    <header className="sticky top-0 z-40 bg-[var(--ofi-bg)]/95 backdrop-blur-sm border-b border-[var(--ofi-border)]">
+      <div className="w-full h-20 px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-4">
         <Link
           href="/"
-          className="inline-flex items-center min-h-[44px] rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2D4A3E] shrink-0"
+          className="inline-flex items-center min-h-[44px] rounded-[6px] shrink-0"
         >
           <BrandLogo />
         </Link>
@@ -62,7 +92,7 @@ export function Navbar() {
           aria-label="Primary navigation"
           className="hidden md:flex items-center gap-6"
         >
-          {navItems.map((item) => {
+          {NAV_ITEMS.map((item) => {
             const active = item.match(pathname);
             return (
               <Link
@@ -71,8 +101,8 @@ export function Navbar() {
                 aria-current={active ? "page" : undefined}
                 className={`inline-flex items-center min-h-[44px] text-sm font-medium transition-colors border-b-2 ${
                   active
-                    ? "border-[#2D4A3E] text-[#1F1E1B]"
-                    : "border-transparent text-[#5C5850] hover:text-[#1F1E1B]"
+                    ? "border-[var(--ofi-primary)] text-[var(--ofi-ink)]"
+                    : "border-transparent text-[var(--ofi-stone)] hover:text-[var(--ofi-ink)]"
                 }`}
               >
                 {item.label}
@@ -81,77 +111,98 @@ export function Navbar() {
           })}
         </nav>
 
-        {/* Right Utilities */}
+        {/* Right Desktop Controls */}
         <div className="hidden md:flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={themeLabel}
+            aria-pressed={isDark}
+            title={themeLabel}
+            className="inline-flex items-center justify-center w-[44px] h-[44px] rounded-[6px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] text-[var(--ofi-stone)] hover:bg-[var(--ofi-oat-low)] hover:text-[var(--ofi-ink)] cursor-pointer"
+          >
+            {isDark ? (
+              <Sun className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+
           {user && (
             <Link
               href="/dashboard?tab=notifications"
               aria-label="View alerts"
-              className="relative inline-flex items-center justify-center w-[44px] h-[44px] rounded-[6px] border border-[#E4DFD3] bg-white text-[#5C5850] hover:bg-[#F5F1E8] hover:text-[#1F1E1B] transition-colors"
+              className="relative inline-flex items-center justify-center w-[44px] h-[44px] rounded-[6px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] text-[var(--ofi-stone)] hover:bg-[var(--ofi-oat-low)] hover:text-[var(--ofi-ink)]"
             >
               <Bell className="h-4 w-4" aria-hidden="true" />
               {unreadNotifications > 0 && (
-                <span className="absolute -top-1 -right-1 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-[#B85D43] text-[11px] font-mono font-medium text-white tabular-nums">
+                <span className="absolute -top-1 -right-1 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-[var(--ofi-secondary)] text-[11px] font-mono font-medium text-white tabular-nums">
                   {unreadNotifications}
                 </span>
               )}
             </Link>
           )}
 
-          {demoWorkspaceEnabled && user?.isDemo && (
+          {showRoleSwitcher && (
             <div
               role="group"
-              aria-label="Demo persona switcher"
-              className="inline-flex items-center rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] p-1 text-xs"
+              aria-label="Demo role switcher"
+              className="inline-flex items-center rounded-[6px] border border-[var(--ofi-border)] bg-[var(--ofi-oat-low)] p-1 text-xs"
             >
-              <button
-                type="button"
-                disabled={switching}
-                aria-pressed={user.demoPersona === "seeker"}
-                onClick={() => void handleQuickSwitch("seeker")}
-                className={`min-h-[34px] px-3 rounded-[4px] font-medium transition-colors cursor-pointer ${
-                  user.demoPersona === "seeker"
-                    ? "bg-[#2D4A3E] text-white"
-                    : "text-[#5C5850] hover:text-[#1F1E1B]"
-                }`}
-              >
-                Owner
-              </button>
-              <button
-                type="button"
-                disabled={switching}
-                aria-pressed={user.demoPersona === "finder"}
-                onClick={() => void handleQuickSwitch("finder")}
-                className={`min-h-[34px] px-3 rounded-[4px] font-medium transition-colors cursor-pointer ${
-                  user.demoPersona === "finder"
-                    ? "bg-[#2D4A3E] text-white"
-                    : "text-[#5C5850] hover:text-[#1F1E1B]"
-                }`}
-              >
-                Finder
-              </button>
+              {(
+                [
+                  { id: "seeker", label: "Owner", hint: "Switch to Owner mode (Alex)" },
+                  { id: "finder", label: "Finder", hint: "Switch to Finder mode (Maya)" },
+                ] as const
+              ).map((roleOption) => {
+                const isActive = Boolean(
+                  user?.isDemo && user.demoPersona === roleOption.id
+                );
+                const isSwitchingThis = switchingPersona === roleOption.id;
+                return (
+                  <button
+                    key={roleOption.id}
+                    type="button"
+                    disabled={switchingPersona !== null}
+                    aria-pressed={isActive}
+                    aria-label={roleOption.hint}
+                    title={roleOption.hint}
+                    onClick={() => void handleQuickSwitch(roleOption.id)}
+                    className={`min-h-[34px] px-3 rounded-[4px] font-medium inline-flex items-center gap-1.5 transition-none cursor-pointer disabled:cursor-wait ${
+                      isActive
+                        ? "bg-[var(--ofi-primary)] text-white"
+                        : "text-[var(--ofi-stone)] hover:text-[var(--ofi-ink)]"
+                    }`}
+                  >
+                    {isSwitchingThis && (
+                      <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                    )}
+                    <span>{roleOption.label}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
 
           {user ? (
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 min-h-[44px] rounded-[6px] border border-[#E4DFD3] bg-white px-3 text-xs font-medium text-[#1F1E1B]">
-                <UserCheck className="h-3.5 w-3.5 text-[#2D6A4F]" aria-hidden="true" />
-                <span className="max-w-[130px] truncate">{user.displayName}</span>
+              <span className="inline-flex items-center gap-1.5 min-h-[44px] rounded-[6px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] px-3 text-xs font-medium text-[var(--ofi-ink)]">
+                <UserCheck
+                  className="h-3.5 w-3.5 text-[var(--ofi-success)] shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="max-w-[150px] truncate">{user.displayName}</span>
               </span>
               <button
                 type="button"
                 onClick={() => void signOut()}
-                className="min-h-[44px] px-3 rounded-[6px] text-xs font-medium text-[#5C5850] hover:text-[#A63D2D] hover:bg-white border border-transparent hover:border-[#E4DFD3] transition-colors cursor-pointer"
+                className="min-h-[44px] px-3 rounded-[6px] text-xs font-medium text-[var(--ofi-stone)] hover:text-[var(--ofi-error-ink)] hover:bg-[var(--ofi-surface)] border border-transparent hover:border-[var(--ofi-border)] cursor-pointer"
               >
                 Sign out
               </button>
             </div>
           ) : (
-            <Link
-              href="/auth"
-              className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-[6px] bg-[#2D4A3E] text-sm font-medium text-white hover:bg-[#1E332A] transition-colors"
-            >
+            <Link href="/auth" className="ofi-btn-primary">
               Sign in
             </Link>
           )}
@@ -159,41 +210,79 @@ export function Navbar() {
 
         {/* Mobile Controls */}
         <div className="flex md:hidden items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={themeLabel}
+            aria-pressed={isDark}
+            className="inline-flex items-center justify-center w-[44px] h-[44px] rounded-[6px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] text-[var(--ofi-ink)] hover:bg-[var(--ofi-oat-low)]"
+          >
+            {isDark ? (
+              <Sun className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+
           {user && (
             <Link
               href="/dashboard?tab=notifications"
               aria-label="Alerts"
-              className="relative inline-flex items-center justify-center w-[44px] h-[44px] rounded-[6px] border border-[#E4DFD3] bg-white text-[#1F1E1B]"
+              className="relative inline-flex items-center justify-center w-[44px] h-[44px] rounded-[6px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] text-[var(--ofi-ink)]"
             >
               <Bell className="h-4 w-4" aria-hidden="true" />
               {unreadNotifications > 0 && (
-                <span className="absolute -top-1 -right-1 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-[#B85D43] text-[10px] font-mono font-medium text-white tabular-nums">
+                <span className="absolute -top-1 -right-1 inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-[var(--ofi-secondary)] text-[10px] font-mono font-medium text-white tabular-nums">
                   {unreadNotifications}
                 </span>
               )}
             </Link>
           )}
+
           <button
+            ref={menuBtnRef}
             type="button"
             aria-label="Toggle navigation menu"
             aria-expanded={mobileOpen}
             aria-controls="mobile-nav-menu"
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="inline-flex items-center justify-center w-[44px] h-[44px] rounded-[6px] border border-[#E4DFD3] bg-white text-[#1F1E1B] hover:bg-[#F5F1E8]"
+            className="inline-flex items-center justify-center w-[44px] h-[44px] rounded-[6px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] text-[var(--ofi-ink)] hover:bg-[var(--ofi-oat-low)]"
           >
-            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {mobileOpen ? (
+              <X className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>
+
+      {/* Visible Role-Switch Error Banner */}
+      {switchError && (
+        <div
+          role="alert"
+          className="w-full px-4 sm:px-6 lg:px-10 py-2 bg-[var(--ofi-error-container)] border-t border-[var(--ofi-border)] text-xs text-[var(--ofi-error-ink)] flex items-center justify-between gap-2"
+        >
+          <span>Role switch failed: {switchError}</span>
+          <button
+            type="button"
+            onClick={clearSwitchError}
+            aria-label="Dismiss role switch error"
+            className="underline font-medium cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Mobile Dropdown */}
       {mobileOpen && (
         <div
           id="mobile-nav-menu"
-          className="md:hidden border-b border-[#E4DFD3] bg-white px-4 py-3 space-y-2"
+          className="md:hidden border-t border-[var(--ofi-border)] bg-[var(--ofi-surface)] px-4 py-3 space-y-2"
         >
           <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
-            {navItems.map((item) => {
+            {NAV_ITEMS.map((item) => {
               const active = item.match(pathname);
               return (
                 <Link
@@ -203,8 +292,8 @@ export function Navbar() {
                   aria-current={active ? "page" : undefined}
                   className={`flex items-center min-h-[44px] px-3 rounded-[6px] text-sm font-medium ${
                     active
-                      ? "bg-[#E6EFEA] text-[#1E332A]"
-                      : "text-[#5C5850] hover:bg-[#F5F1E8] hover:text-[#1F1E1B]"
+                      ? "bg-[var(--ofi-primary-container)] text-[var(--ofi-primary-ink)]"
+                      : "text-[var(--ofi-stone)] hover:bg-[var(--ofi-oat-low)] hover:text-[var(--ofi-ink)]"
                   }`}
                 >
                   {item.label}
@@ -213,38 +302,50 @@ export function Navbar() {
             })}
           </nav>
 
-          {demoWorkspaceEnabled && (
-            <div className="pt-2 border-t border-[#E4DFD3] flex flex-wrap items-center gap-2">
-              <span className="text-xs text-[#5C5850] w-full">
+          {showRoleSwitcher && (
+            <div className="pt-2 border-t border-[var(--ofi-border)] flex flex-wrap items-center gap-2">
+              <span className="text-xs text-[var(--ofi-stone)] w-full">
                 Demo workspace switch:
               </span>
               <button
                 type="button"
+                disabled={switchingPersona !== null}
+                aria-pressed={Boolean(user?.isDemo && user.demoPersona === "seeker")}
                 onClick={() => {
                   void handleQuickSwitch("seeker");
                   setMobileOpen(false);
                 }}
-                className="flex-1 min-h-[44px] rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] px-3 text-xs font-medium text-[#1F1E1B]"
+                className={`flex-1 min-h-[44px] rounded-[6px] border border-[var(--ofi-border)] px-3 text-xs font-medium transition-none disabled:cursor-wait ${
+                  user?.isDemo && user.demoPersona === "seeker"
+                    ? "bg-[var(--ofi-primary)] text-white"
+                    : "bg-[var(--ofi-oat-low)] text-[var(--ofi-ink)]"
+                }`}
               >
-                Switch to Owner
+                Owner (Alex)
               </button>
               <button
                 type="button"
+                disabled={switchingPersona !== null}
+                aria-pressed={Boolean(user?.isDemo && user.demoPersona === "finder")}
                 onClick={() => {
                   void handleQuickSwitch("finder");
                   setMobileOpen(false);
                 }}
-                className="flex-1 min-h-[44px] rounded-[6px] bg-[#2D4A3E] px-3 text-xs font-medium text-white"
+                className={`flex-1 min-h-[44px] rounded-[6px] border border-[var(--ofi-border)] px-3 text-xs font-medium transition-none disabled:cursor-wait ${
+                  user?.isDemo && user.demoPersona === "finder"
+                    ? "bg-[var(--ofi-primary)] text-white"
+                    : "bg-[var(--ofi-oat-low)] text-[var(--ofi-ink)]"
+                }`}
               >
-                Switch to Finder
+                Finder (Maya)
               </button>
             </div>
           )}
 
-          <div className="pt-2 border-t border-[#E4DFD3] flex items-center justify-between min-h-[44px]">
+          <div className="pt-2 border-t border-[var(--ofi-border)] flex items-center justify-between min-h-[44px]">
             {user ? (
               <>
-                <span className="text-xs font-medium text-[#1F1E1B] truncate">
+                <span className="text-xs font-medium text-[var(--ofi-ink)] truncate">
                   {user.displayName}
                 </span>
                 <button
@@ -253,7 +354,7 @@ export function Navbar() {
                     void signOut();
                     setMobileOpen(false);
                   }}
-                  className="text-xs font-medium text-[#A63D2D]"
+                  className="text-xs font-medium text-[var(--ofi-error-ink)]"
                 >
                   Sign out
                 </button>
@@ -262,7 +363,7 @@ export function Navbar() {
               <Link
                 href="/auth"
                 onClick={() => setMobileOpen(false)}
-                className="w-full min-h-[44px] inline-flex items-center justify-center rounded-[6px] bg-[#2D4A3E] text-sm font-medium text-white"
+                className="w-full ofi-btn-primary"
               >
                 Sign in or try demo
               </Link>

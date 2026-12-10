@@ -30,7 +30,11 @@ export async function GET(
   }
 
   try {
-    const filePath = path.join(getLocalUploadsDir(), safeName);
+    const baseDir = path.resolve(getLocalUploadsDir());
+    const filePath = path.resolve(baseDir, safeName);
+    if (!filePath.startsWith(`${baseDir}${path.sep}`)) {
+      return NextResponse.json({ error: "Invalid filename." }, { status: 400 });
+    }
     const bytes = await fs.readFile(filePath);
     return new NextResponse(bytes, {
       status: 200,
@@ -38,6 +42,7 @@ export async function GET(
         "Content-Type": mimeType,
         "Content-Disposition": "inline",
         "X-Content-Type-Options": "nosniff",
+        "Cross-Origin-Resource-Policy": "same-origin",
         "Cache-Control": "public, max-age=31536000, immutable",
       },
     });

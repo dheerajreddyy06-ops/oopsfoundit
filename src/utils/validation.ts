@@ -3,7 +3,7 @@ import {
   ITEM_CATEGORIES,
   MAX_UPLOAD_BYTES,
 } from "@/config/matching";
-import { FIELD_LIMITS } from "@/config/limits";
+import { FIELD_LIMITS, MEDIA_POLICY } from "@/config/limits";
 import type { ExtractedAttributes, ItemCategory, PrivateClue } from "@/types";
 
 export function validateImageUpload(
@@ -25,7 +25,10 @@ export function validateImageUpload(
   return { valid: true };
 }
 
-export function sanitizeText(value: unknown, maxLength = 1000): string {
+export function sanitizeText(
+  value: unknown,
+  maxLength: number = FIELD_LIMITS.defaultSanitizeLength
+): string {
   if (typeof value !== "string") return "";
   return value.trim().slice(0, maxLength);
 }
@@ -54,7 +57,9 @@ export function sanitizeClues(rawClues: unknown): PrivateClue[] {
 
 export function generateCaseNumber(type: "lost" | "found"): string {
   const prefix = type === "lost" ? "LST" : "FND";
-  const rand = Math.floor(1000 + Math.random() * 9000);
+  const rand = Math.floor(
+    MEDIA_POLICY.caseNumberMin + Math.random() * MEDIA_POLICY.caseNumberSpan
+  );
   return `${prefix}-${rand}`;
 }
 
@@ -68,16 +73,16 @@ export function formatPublicOwnerName(rawNameOrEmail: string): string {
 
   const local = cleaned.includes("@") ? cleaned.split("@")[0] || "" : cleaned;
   const parts = local
-    .replace(/[._-]+/g, " ")
+    .replace(/[._()-]+/g, " ")
     .trim()
     .split(/\s+/)
     .filter(Boolean);
 
   if (parts.length === 0) return "Community Member";
   if (parts.length === 1) {
-    return parts[0].slice(0, 24);
+    return parts[0].slice(0, FIELD_LIMITS.publicNameSingle);
   }
-  const first = parts[0].slice(0, 20);
+  const first = parts[0].slice(0, FIELD_LIMITS.publicNameFirst);
   const lastInitial = parts[parts.length - 1][0]?.toUpperCase() || "";
   return lastInitial ? `${first} ${lastInitial}.` : first;
 }
@@ -156,7 +161,7 @@ const DATA_IMAGE_URL_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/
  */
 export function isAllowedImageSourceUrl(rawUrl: string): boolean {
   const val = rawUrl.trim();
-  if (!val || val.length > 10 * 1024 * 1024) return false;
+  if (!val || val.length > MEDIA_POLICY.maxImageUrlLength) return false;
   if (LOCAL_MEDIA_URL_RE.test(val)) return true;
   if (DATA_IMAGE_URL_RE.test(val)) return true;
 
@@ -165,10 +170,8 @@ export function isAllowedImageSourceUrl(rawUrl: string): boolean {
     if (parsed.protocol !== "https:") return false;
     const host = parsed.hostname.toLowerCase();
     return (
-      host.endsWith(".public.blob.vercel-storage.com") ||
-      host.endsWith(".blob.vercel-storage.com") ||
-      host === "firebasestorage.googleapis.com" ||
-      host === "storage.googleapis.com"
+      MEDIA_POLICY.trustedHostSuffixes.some((suffix) => host.endsWith(suffix)) ||
+      (MEDIA_POLICY.trustedExactHosts as readonly string[]).includes(host)
     );
   } catch {
     return false;

@@ -1,6 +1,11 @@
 "use client";
 
-import React, { useEffect } from "react";
+/**
+ * @module components/ClaimModal
+ * Focus-trapped modal dialog allowing a seeker to initiate direct ownership
+ * verification on a public found report with automatic focus restoration.
+ */
+import React, { useEffect, useRef } from "react";
 import { Loader2, X } from "lucide-react";
 import { FIELD_LIMITS } from "@/config/limits";
 import type { ItemReport } from "@/types";
@@ -17,7 +22,6 @@ interface ClaimModalProps {
   onSubmit: (e: React.FormEvent) => Promise<void>;
 }
 
-/** Accessible 2-field modal dialog for direct found-item ownership verification. */
 export function ClaimModal({
   target,
   claimArea,
@@ -29,14 +33,44 @@ export function ClaimModal({
   onClose,
   onSubmit,
 }: ClaimModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const firstInputRef = useRef<HTMLTextAreaElement | null>(null);
+
   useEffect(() => {
+    const previousFocus = document.activeElement as HTMLElement | null;
+    firstInputRef.current?.focus();
+
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape" && !claiming) {
         onClose();
+        return;
+      }
+      if (e.key === "Tab" && dialogRef.current) {
+        const focusable = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     }
+
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      if (previousFocus && typeof previousFocus.focus === "function") {
+        previousFocus.focus();
+      }
+    };
   }, [claiming, onClose]);
 
   return (
@@ -50,21 +84,24 @@ export function ClaimModal({
           onClose();
         }
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1E1B]/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
     >
-      <div className="w-full max-w-md rounded-[10px] border border-[#E4DFD3] bg-white p-6 space-y-4">
+      <div
+        ref={dialogRef}
+        className="w-full max-w-md ofi-card p-6 space-y-4 shadow-xl"
+      >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <span className="text-[11px] font-medium uppercase tracking-wider text-[#7D3926]">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--ofi-secondary-ink)]">
               Ownership check
             </span>
             <h2
               id="claim-modal-title"
-              className="font-serif text-2xl font-medium text-[#1F1E1B] mt-0.5"
+              className="font-serif text-2xl font-medium text-[var(--ofi-ink)] mt-0.5"
             >
               Claim: {target.title}
             </h2>
-            <p id="claim-modal-desc" className="text-xs text-[#5C5850] mt-1">
+            <p id="claim-modal-desc" className="text-xs text-[var(--ofi-stone)] mt-1">
               Share whatever you remember so we can unlock the finder&apos;s
               private verification prompt.
             </p>
@@ -73,17 +110,14 @@ export function ClaimModal({
             type="button"
             onClick={onClose}
             aria-label="Close claim dialog"
-            className="rounded-[6px] p-2 text-[#5C5850] hover:bg-[#F5F1E8] cursor-pointer"
+            className="rounded-[6px] p-2 text-[var(--ofi-stone)] hover:bg-[var(--ofi-oat-low)] cursor-pointer"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         {claimError && (
-          <div
-            role="alert"
-            className="rounded-[6px] border border-[#A63D2D]/30 bg-[#FAE8E4] p-3 text-xs text-[#7A281C]"
-          >
+          <div role="alert" className="ofi-alert-error text-xs">
             {claimError}
           </div>
         )}
@@ -92,11 +126,12 @@ export function ClaimModal({
           <div>
             <label
               htmlFor="claim-description"
-              className="block text-[13px] font-medium text-[#1F1E1B] mb-1.5"
+              className="block text-[13px] font-medium text-[var(--ofi-ink)] mb-1.5"
             >
               What do you remember about your item? *
             </label>
             <textarea
+              ref={firstInputRef}
               id="claim-description"
               name="claim-description"
               rows={3}
@@ -105,14 +140,14 @@ export function ClaimModal({
               value={claimDesc}
               onChange={(e) => onClaimDescChange(e.target.value)}
               placeholder="Color, brand, stickers, wear, or approximate place..."
-              className="w-full rounded-[6px] border border-[#E4DFD3] bg-white px-3 py-2 text-sm text-[#1F1E1B] placeholder:text-[#5C5850]/80 focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
+              className="ofi-input min-h-[84px]"
             />
           </div>
 
           <div>
             <label
               htmlFor="claim-location"
-              className="block text-[13px] font-medium text-[#1F1E1B] mb-1.5"
+              className="block text-[13px] font-medium text-[var(--ofi-ink)] mb-1.5"
             >
               Where did you lose it? (optional)
             </label>
@@ -124,15 +159,15 @@ export function ClaimModal({
               value={claimArea}
               onChange={(e) => onClaimAreaChange(e.target.value)}
               placeholder="Leave blank if you aren't sure"
-              className="min-h-[44px] w-full rounded-[6px] border border-[#E4DFD3] bg-white px-3 py-2 text-sm text-[#1F1E1B] placeholder:text-[#5C5850]/80 focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
+              className="ofi-input"
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-2 border-t border-[#E4DFD3]">
+          <div className="flex justify-end gap-2 pt-2 border-t border-[var(--ofi-border)]">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] rounded-[6px] border border-[#E4DFD3] bg-white px-4 text-xs font-medium text-[#5C5850] hover:bg-[#F5F1E8] cursor-pointer"
+              className="ofi-btn-secondary text-xs"
             >
               Cancel
             </button>
@@ -140,7 +175,7 @@ export function ClaimModal({
               type="submit"
               disabled={claiming}
               aria-busy={claiming}
-              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-[6px] bg-[#2D4A3E] px-4 text-xs font-medium text-white hover:bg-[#1E332A] cursor-pointer disabled:opacity-60"
+              className="ofi-btn-primary text-xs px-4"
             >
               {claiming && (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />

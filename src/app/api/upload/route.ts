@@ -1,44 +1,25 @@
-import crypto from "node:crypto";
+/**
+ * @module app/api/upload/route
+ * Authenticated image upload endpoint validating file size and binary magic bytes
+ * before persisting through the Vercel Blob or local disk storage adapter.
+ */
 import { NextRequest, NextResponse } from "next/server";
 import { RATE_LIMITS } from "@/config/limits";
-import { verifyRequestCaller } from "@/services/auth-verify";
+import { guardApiRoute } from "@/services/api-guard";
 import { uploadItemImage } from "@/services/storage";
+import { createSafeErrorBody } from "@/utils/api-security";
 import { logApiEvent } from "@/utils/logger";
-import { checkRateLimit, getClientIp } from "@/utils/rate-limit";
 
 export async function POST(req: NextRequest) {
-  const startedAt = Date.now();
-  const requestId = crypto.randomUUID();
+  const guard = await guardApiRoute(req, {
+    route: "/api/upload",
+    ratePrefix: "upload",
+    rateLimit: RATE_LIMITS.upload,
+    rateLimitMessage: (s) => `Too many uploads. Please wait ${s}s.`,
+  });
+  if (!guard.ok) return guard.response;
 
-  const caller = await verifyRequestCaller(req);
-  if (!caller) {
-    logApiEvent({
-      route: "/api/upload",
-      requestId,
-      status: 401,
-      latencyMs: Date.now() - startedAt,
-    });
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const rl = checkRateLimit(
-    `upload:${caller.uid}:${getClientIp(req)}`,
-    RATE_LIMITS.upload.max,
-    RATE_LIMITS.upload.windowMs
-  );
-  if (!rl.allowed) {
-    logApiEvent({
-      route: "/api/upload",
-      requestId,
-      uid: caller.uid,
-      status: 429,
-      latencyMs: Date.now() - startedAt,
-    });
-    return NextResponse.json(
-      { error: `Too many uploads. Please wait ${rl.retryAfterSeconds}s.` },
-      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
-    );
-  }
+  const { caller, requestId, startedAt } = guard;
 
   try {
     const formData = await req.formData();
@@ -54,23 +35,40 @@ export async function POST(req: NextRequest) {
     logApiEvent({
       route: "/api/upload",
       requestId,
-      uid: caller.uid,
+      uid: caller!.uid,
       status: 200,
       latencyMs: Date.now() - startedAt,
       mode: result.storageMode,
     });
     return NextResponse.json(result);
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Image upload failed.";
-    logApiEvent({
+    const rawMsg = err instanceof Error ? err.message : "";
+    const isClientInputError =
+      rawMsg.startsWith("Unsupported file format") ||
+      rawMsg.startsWith("Image size must") ||
+      rawMsg.startsWith("Uploaded image content");
+
+    if (isClientInputError) {
+      logApiEvent({
+        route: "/api/upload",
+        requestId,
+        uid: caller!.uid,
+        status: 400,
+        latencyMs: Date.now() - startedAt,
+        meta: { errorCode: "invalid_image_input" },
+      });
+      return NextResponse.json({ error: rawMsg }, { status: 400 });
+    }
+
+    const safe = createSafeErrorBody({
       route: "/api/upload",
       requestId,
-      uid: caller.uid,
-      status: 400,
-      latencyMs: Date.now() - startedAt,
-      meta: { errorCode: "upload_failed" },
+      uid: caller!.uid,
+      startedAt,
+      errorCode: "upload_failed",
+      publicMessage: "Image upload failed. Please try again.",
+      status: 500,
     });
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json(safe.body, { status: safe.status });
   }
 }

@@ -1,5 +1,10 @@
 "use client";
 
+/**
+ * @module app/explore/page
+ * Full-width searchable community ledger with debounced keyword search, type/category/status
+ * filters, cursor pagination, and accessible direct ClaimModal initiation.
+ */
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -178,7 +183,7 @@ function ExploreContent() {
   function renderCardAction(report: ItemReport) {
     if (report.status === "recovered") {
       return (
-        <div className="min-h-[44px] flex items-center justify-center rounded-[6px] bg-[#E6F0EA] px-3 text-xs font-medium text-[#1B4332]">
+        <div className="min-h-[44px] flex items-center justify-center rounded-[6px] bg-[var(--ofi-success-container)] px-3 text-xs font-medium text-[var(--ofi-success-ink)]">
           Returned to owner
         </div>
       );
@@ -188,7 +193,7 @@ function ExploreContent() {
       return (
         <Link
           href="/dashboard"
-          className="min-h-[44px] flex items-center justify-center w-full rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] px-3 text-xs font-medium text-[#1F1E1B] hover:bg-[#EDE7DC] transition-colors"
+          className="w-full ofi-btn-secondary bg-[var(--ofi-oat-low)] text-xs"
         >
           Your post · Open dashboard
         </Link>
@@ -200,19 +205,16 @@ function ExploreContent() {
         <button
           type="button"
           onClick={() => openClaimModal(report)}
-          className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-[6px] bg-[#2D4A3E] px-4 text-xs font-medium text-white hover:bg-[#1E332A] transition-colors cursor-pointer"
+          className="w-full ofi-btn-primary text-xs"
         >
-          <ShieldCheck className="h-3.5 w-3.5" />
+          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
           <span>This is mine</span>
         </button>
       );
     }
 
     return (
-      <Link
-        href="/report/found"
-        className="min-h-[44px] flex items-center justify-center w-full rounded-[6px] border border-[#E4DFD3] bg-white px-4 text-xs font-medium text-[#1F1E1B] hover:bg-[#F5F1E8] transition-colors"
-      >
+      <Link href="/report/found" className="w-full ofi-btn-secondary text-xs">
         I found something similar
       </Link>
     );
@@ -220,48 +222,39 @@ function ExploreContent() {
 
   return (
     <div className="w-full px-4 sm:px-6 lg:px-10 py-8 space-y-6">
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E4DFD3] pb-6">
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[var(--ofi-border)] pb-6">
         <div className="space-y-1">
-          <span className="text-xs font-medium uppercase tracking-wider text-[#7D3926]">
+          <span className="text-xs font-medium uppercase tracking-wider text-[var(--ofi-secondary-ink)]">
             Community ledger
           </span>
-          <h1 className="font-serif text-[30px] lg:text-[38px] font-medium tracking-tight text-[#1F1E1B]">
+          <h1 className="font-serif text-[30px] lg:text-[38px] font-medium tracking-tight text-[var(--ofi-ink)]">
             Browse lost &amp; found items
           </h1>
-          <p className="text-sm text-[#5C5850]">
+          <p className="text-sm text-[var(--ofi-stone)]">
             Spot your item? Select <strong>This is mine</strong> to answer a
             private verification question.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Link
-            href="/report/lost"
-            className="inline-flex items-center min-h-[44px] rounded-[6px] bg-[#2D4A3E] px-4 text-sm font-medium text-white hover:bg-[#1E332A]"
-          >
+          <Link href="/report/lost" className="ofi-btn-primary px-4">
             Report lost item
           </Link>
-          <Link
-            href="/report/found"
-            className="inline-flex items-center min-h-[44px] rounded-[6px] border border-[#E4DFD3] bg-white px-4 text-sm font-medium text-[#1F1E1B] hover:bg-[#F5F1E8]"
-          >
+          <Link href="/report/found" className="ofi-btn-secondary px-4">
             Report found item
           </Link>
         </div>
       </header>
 
-      {/* Editorial Filter Bar */}
-      <section
-        aria-label="Filter reports"
-        className="rounded-[10px] border border-[#E4DFD3] bg-white p-4 space-y-3"
-      >
+      {/* Filter Bar */}
+      <section aria-label="Filter reports" className="ofi-card p-4 space-y-3">
         <div className="flex flex-col md:flex-row gap-3">
           <div className="relative flex-1">
             <label htmlFor="explore-search" className="sr-only">
               Search lost and found items
             </label>
             <Search
-              className="h-4 w-4 text-[#5C5850] absolute left-3.5 top-1/2 -translate-y-1/2"
+              className="h-4 w-4 text-[var(--ofi-stone)] absolute left-3.5 top-1/2 -translate-y-1/2"
               aria-hidden="true"
             />
             <input
@@ -271,14 +264,14 @@ function ExploreContent() {
               value={queryText}
               onChange={(e) => setQueryText(e.target.value)}
               placeholder="Search items, colors, brands, or places..."
-              className="min-h-[44px] w-full rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] pl-10 pr-9 py-2 text-sm text-[#1F1E1B] placeholder:text-[#5C5850]/80 focus:bg-white focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
+              className="ofi-input bg-[var(--ofi-oat-low)] pl-10 pr-9"
             />
             {queryText && (
               <button
                 type="button"
                 aria-label="Clear search"
                 onClick={() => setQueryText("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5C5850] hover:text-[#1F1E1B] cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ofi-stone)] hover:text-[var(--ofi-ink)] cursor-pointer"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -288,7 +281,7 @@ function ExploreContent() {
           <div
             role="group"
             aria-label="Report type filter"
-            className="inline-flex items-center rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] p-1 shrink-0"
+            className="inline-flex items-center rounded-[6px] border border-[var(--ofi-border)] bg-[var(--ofi-oat-low)] p-1 shrink-0"
           >
             {[
               { id: "all" as const, label: "All" },
@@ -302,8 +295,8 @@ function ExploreContent() {
                 onClick={() => setTypeFilter(t.id)}
                 className={`min-h-[34px] px-3.5 rounded-[4px] text-xs font-medium transition-colors cursor-pointer ${
                   typeFilter === t.id
-                    ? "bg-white text-[#1F1E1B] border border-[#E4DFD3]"
-                    : "text-[#5C5850] hover:text-[#1F1E1B]"
+                    ? "bg-[var(--ofi-surface)] text-[var(--ofi-ink)] border border-[var(--ofi-border)]"
+                    : "text-[var(--ofi-stone)] hover:text-[var(--ofi-ink)]"
                 }`}
               >
                 {t.label}
@@ -322,7 +315,7 @@ function ExploreContent() {
               setStatusFilter(e.target.value as "all" | ReportStatus)
             }
             aria-label="Filter by status"
-            className="min-h-[44px] rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] px-3 py-2 text-xs font-medium text-[#1F1E1B] focus:bg-white focus:border-[#2D4A3E] focus:outline-none"
+            className="ofi-input md:w-auto bg-[var(--ofi-oat-low)] text-xs font-medium"
           >
             <option value="all">All statuses</option>
             <option value="active">Active</option>
@@ -345,8 +338,8 @@ function ExploreContent() {
                 onClick={() => setCategoryFilter(cat)}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
                   categoryFilter === cat
-                    ? "bg-[#2D4A3E] text-white border-[#2D4A3E]"
-                    : "bg-[#FAF8F4] text-[#5C5850] border-[#E4DFD3] hover:bg-[#F5F1E8] hover:text-[#1F1E1B]"
+                    ? "bg-[var(--ofi-primary)] text-white border-[var(--ofi-primary)]"
+                    : "bg-[var(--ofi-bg)] text-[var(--ofi-stone)] border-[var(--ofi-border)] hover:bg-[var(--ofi-oat-low)] hover:text-[var(--ofi-ink)]"
                 }`}
               >
                 {cat}
@@ -356,7 +349,7 @@ function ExploreContent() {
           {!loading && (
             <p
               aria-live="polite"
-              className="text-xs text-[#5C5850] tabular-nums"
+              className="text-xs text-[var(--ofi-stone)] tabular-nums"
             >
               Showing {filtered.length} {filtered.length === 1 ? "item" : "items"}
             </p>
@@ -365,29 +358,28 @@ function ExploreContent() {
       </section>
 
       {error && (
-        <div
-          role="alert"
-          className="rounded-[6px] border border-[#A63D2D]/30 bg-[#FAE8E4] p-4 text-sm text-[#7A281C]"
-        >
+        <div role="alert" className="ofi-alert-error">
           {error}
         </div>
       )}
 
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Loading reported items"
+          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"
+        >
           {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div
-              key={i}
-              className="h-80 rounded-[10px] border border-[#E4DFD3] bg-white animate-pulse"
-            />
+            <div key={i} className="h-80 ofi-card animate-pulse" />
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-[10px] border border-[#E4DFD3] bg-white p-12 text-center space-y-3">
-          <p className="font-serif text-xl font-medium text-[#1F1E1B]">
+        <div className="ofi-card p-12 text-center space-y-3">
+          <p className="font-serif text-xl font-medium text-[var(--ofi-ink)]">
             No matching items found
           </p>
-          <p className="text-sm text-[#5C5850] max-w-md mx-auto">
+          <p className="text-sm text-[var(--ofi-stone)] max-w-md mx-auto">
             Try clearing your search filters, or log a new lost or found report.
           </p>
           <button
@@ -398,37 +390,44 @@ function ExploreContent() {
               setCategoryFilter("All");
               setStatusFilter("all");
             }}
-            className="min-h-[44px] rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] px-4 text-xs font-medium text-[#1F1E1B] hover:bg-[#EDE7DC] cursor-pointer"
+            className="ofi-btn-secondary bg-[var(--ofi-oat-low)] text-xs"
           >
             Reset filters
           </button>
         </div>
       ) : (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+        <section aria-labelledby="explore-results-heading" className="space-y-6">
+          <h2 id="explore-results-heading" className="sr-only">
+            Reported items list
+          </h2>
+          <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 list-none m-0 p-0">
             {filtered.map((report) => (
-              <CaseCard
-                key={report.id}
-                report={report}
-                actionSlot={renderCardAction(report)}
-              />
+              <li key={report.id} className="min-w-0">
+                <CaseCard
+                  report={report}
+                  actionSlot={renderCardAction(report)}
+                />
+              </li>
             ))}
-          </div>
+          </ul>
 
           {hasMore && (
             <div className="flex justify-center">
               <button
                 type="button"
                 disabled={loadingMore}
+                aria-busy={loadingMore}
                 onClick={() => void handleLoadMore()}
-                className="min-h-[44px] inline-flex items-center gap-2 rounded-[6px] border border-[#E4DFD3] bg-white px-5 text-xs font-medium text-[#1F1E1B] hover:bg-[#F5F1E8] cursor-pointer disabled:opacity-60"
+                className="ofi-btn-secondary text-xs px-5"
               >
-                {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {loadingMore && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                )}
                 <span>{loadingMore ? "Loading..." : "Load more items"}</span>
               </button>
             </div>
           )}
-        </div>
+        </section>
       )}
 
       {claimTarget && (
@@ -452,8 +451,15 @@ export default function ExplorePage() {
   return (
     <Suspense
       fallback={
-        <div className="w-full px-4 py-16 flex items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-[#2D4A3E]" />
+        <div
+          role="status"
+          aria-live="polite"
+          className="w-full px-4 py-16 flex items-center justify-center"
+        >
+          <Loader2
+            className="h-6 w-6 animate-spin text-[var(--ofi-primary-ink)]"
+            aria-hidden="true"
+          />
         </div>
       }
     >

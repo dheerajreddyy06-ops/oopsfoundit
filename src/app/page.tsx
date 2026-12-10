@@ -1,9 +1,15 @@
 "use client";
 
+/**
+ * @module app/page
+ * Full-screen editorial overview introducing Oops! Found It, core workflow steps,
+ * recent showcase preview, and latest public community items.
+ */
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { CaseCard } from "@/components/CaseCard";
+import { PAGINATION } from "@/config/limits";
 import { listPublicReports } from "@/services/data-client";
 import type { ItemReport } from "@/types";
 
@@ -13,7 +19,7 @@ export default function LandingPage() {
 
   useEffect(() => {
     let active = true;
-    listPublicReports(24)
+    listPublicReports(PAGINATION.explorePageSize)
       .then((items) => {
         if (active) setRecentReports(items);
       })
@@ -29,21 +35,27 @@ export default function LandingPage() {
   const recoveredCount = recentReports.filter(
     (r) => r.status === "recovered"
   ).length;
-  const visibleRecent = recentReports.slice(0, 3);
+  const visibleRecent = recentReports.slice(0, PAGINATION.recentPreviewCount);
 
   return (
     <div className="w-full px-4 sm:px-6 lg:px-10 py-8 lg:py-10 space-y-10">
       {/* Editorial Hero */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+      <section
+        aria-labelledby="hero-heading"
+        className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center"
+      >
         <div className="lg:col-span-7 flex flex-col gap-6">
           <div className="flex flex-col gap-4">
-            <span className="text-xs font-medium uppercase tracking-wider text-[#7D3926]">
+            <span className="text-xs font-medium uppercase tracking-wider text-[var(--ofi-secondary-ink)]">
               Oops! Found It · AI-assisted lost &amp; found
             </span>
-            <h1 className="font-serif text-[32px] sm:text-[40px] lg:text-[44px] font-medium tracking-tight text-[#1F1E1B] leading-[1.12] text-balance">
+            <h1
+              id="hero-heading"
+              className="font-serif text-[32px] sm:text-[40px] lg:text-[44px] font-medium tracking-tight text-[var(--ofi-ink)] leading-[1.12] text-balance"
+            >
               Lost things, quietly found.
             </h1>
-            <p className="text-base text-[#5C5850] leading-relaxed max-w-prose">
+            <p className="text-base text-[var(--ofi-stone)] leading-relaxed max-w-prose">
               Losing something personal is stressful enough. Oops! Found It
               privately compares your description with items turned in across
               your community, verifies ownership without exposing private clues,
@@ -52,71 +64,68 @@ export default function LandingPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href="/report/lost"
-              className="inline-flex items-center justify-center min-h-[44px] px-6 py-2.5 rounded-[6px] bg-[#2D4A3E] text-sm font-medium text-white hover:bg-[#1E332A] transition-colors"
-            >
+            <Link href="/report/lost" className="ofi-btn-primary px-6 py-2.5">
               Report lost item
             </Link>
-            <Link
-              href="/report/found"
-              className="inline-flex items-center justify-center min-h-[44px] px-6 py-2.5 rounded-[6px] bg-white text-[#1F1E1B] border border-[#E4DFD3] text-sm font-medium hover:bg-[#F5F1E8] transition-colors"
-            >
+            <Link href="/report/found" className="ofi-btn-secondary px-6 py-2.5">
               Report found item
             </Link>
             <Link
               href="/explore"
-              className="inline-flex items-center gap-1 min-h-[44px] px-2 text-sm font-medium text-[#7D3926] hover:underline"
+              className="inline-flex items-center gap-1 min-h-[44px] px-2 text-sm font-medium text-[var(--ofi-secondary-ink)] hover:underline"
             >
               <span>Browse items</span>
-              <ArrowRight className="h-4 w-4" />
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
 
           {/* Editorial Three-Step Summary */}
-          <div className="pt-6 mt-2 border-t border-[#E4DFD3] grid grid-cols-1 sm:grid-cols-3 gap-6">
-            <div className="flex flex-col gap-1">
-              <span className="text-[13px] font-medium text-[#1F1E1B]">
+          <ol
+            aria-label="How Oops Found It works"
+            className="pt-6 mt-2 border-t border-[var(--ofi-border)] grid grid-cols-1 sm:grid-cols-3 gap-6 list-none m-0 p-0"
+          >
+            <li className="flex flex-col gap-1">
+              <span className="text-[13px] font-medium text-[var(--ofi-ink)]">
                 Describe privately
               </span>
-              <p className="text-sm text-[#5C5850] leading-relaxed">
+              <p className="text-sm text-[var(--ofi-stone)] leading-relaxed">
                 Share a photo or brief note — secret verification clues stay
                 hidden.
               </p>
-            </div>
-            <div className="flex flex-col gap-1">
-              <span className="text-[13px] font-medium text-[#1F1E1B]">
+            </li>
+            <li className="flex flex-col gap-1">
+              <span className="text-[13px] font-medium text-[var(--ofi-ink)]">
                 Quiet matching
               </span>
-              <p className="text-sm text-[#5C5850] leading-relaxed">
+              <p className="text-sm text-[var(--ofi-stone)] leading-relaxed">
                 Gemini compares visual traits, descriptions, place, and timing.
               </p>
-            </div>
-            <div className="flex flex-col gap-1">
-              <span className="text-[13px] font-medium text-[#1F1E1B]">
+            </li>
+            <li className="flex flex-col gap-1">
+              <span className="text-[13px] font-medium text-[var(--ofi-ink)]">
                 Verified handover
               </span>
-              <p className="text-sm text-[#5C5850] leading-relaxed">
+              <p className="text-sm text-[var(--ofi-stone)] leading-relaxed">
                 Answer the finder&apos;s security check and unlock pickup
                 instructions.
               </p>
-            </div>
-          </div>
+            </li>
+          </ol>
         </div>
 
         {/* Right Editorial Showcase Frame */}
         <div className="lg:col-span-5">
-          <figure className="bg-[#F5F1E8] border border-[#E4DFD3] rounded-[10px] p-4 flex flex-col gap-3">
+          <figure className="ofi-card-muted p-4 flex flex-col gap-3">
             {showcaseWithPhoto?.imageUrl ? (
               <img
                 src={showcaseWithPhoto.imageUrl}
                 alt={showcaseWithPhoto.title}
-                className="w-full h-80 sm:h-96 object-cover rounded-[6px] border border-[#E4DFD3] bg-white"
+                className="w-full h-80 sm:h-96 object-cover rounded-[6px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)]"
               />
             ) : (
-              <div className="w-full h-80 sm:h-96 rounded-[6px] border border-[#E4DFD3] bg-[#EDE7DC]/70 flex flex-col items-center justify-center p-8 text-center gap-4">
+              <div className="w-full h-80 sm:h-96 rounded-[6px] border border-[var(--ofi-border)] bg-[var(--ofi-oat)] flex flex-col items-center justify-center p-8 text-center gap-4">
                 <svg
-                  className="w-28 h-28 text-[#2D4A3E]"
+                  className="w-28 h-28 text-[var(--ofi-primary-ink)]"
                   viewBox="0 0 120 120"
                   fill="none"
                   aria-hidden="true"
@@ -135,7 +144,7 @@ export default function LandingPage() {
                     width="48"
                     height="36"
                     rx="6"
-                    fill="#FAF8F4"
+                    fill="var(--ofi-surface)"
                     stroke="currentColor"
                     strokeWidth="2"
                   />
@@ -143,7 +152,7 @@ export default function LandingPage() {
                     cx="60"
                     cy="58"
                     r="9"
-                    stroke="#B85D43"
+                    stroke="var(--ofi-secondary)"
                     strokeWidth="2"
                   />
                   <path
@@ -154,10 +163,10 @@ export default function LandingPage() {
                   />
                 </svg>
                 <div className="space-y-1 max-w-xs">
-                  <p className="font-serif text-lg font-medium text-[#1F1E1B]">
+                  <p className="font-serif text-lg font-medium text-[var(--ofi-ink)]">
                     Community recovery ledger
                   </p>
-                  <p className="text-xs text-[#5C5850]">
+                  <p className="text-xs text-[var(--ofi-stone)]">
                     Upload a photograph when reporting to let Gemini spot colors,
                     brands, and subtle marks automatically.
                   </p>
@@ -165,12 +174,12 @@ export default function LandingPage() {
               </div>
             )}
             <figcaption className="flex items-center justify-between gap-2 pt-1 text-xs">
-              <span className="text-[#5C5850] truncate">
+              <span className="text-[var(--ofi-stone)] truncate">
                 {showcaseWithPhoto
                   ? `Latest photo · ${showcaseWithPhoto.title}`
                   : "Private verification · Human-confirmed handover"}
               </span>
-              <span className="font-mono text-[#2D4A3E] font-medium tabular-nums shrink-0">
+              <span className="font-mono text-[var(--ofi-primary-ink)] font-medium tabular-nums shrink-0">
                 {recoveredCount > 0
                   ? `${recoveredCount} reunited`
                   : `${recentReports.length} active`}
@@ -181,64 +190,68 @@ export default function LandingPage() {
       </section>
 
       {/* Recently Logged Items */}
-      <section className="space-y-5 pt-2 border-t border-[#E4DFD3]">
+      <section
+        aria-labelledby="recent-items-heading"
+        className="space-y-5 pt-2 border-t border-[var(--ofi-border)]"
+      >
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-0.5">
-            <h2 className="font-serif text-2xl font-medium text-[#1F1E1B]">
+            <h2
+              id="recent-items-heading"
+              className="font-serif text-2xl font-medium text-[var(--ofi-ink)]"
+            >
               Recently logged items
             </h2>
-            <p className="text-sm text-[#5C5850]">
+            <p className="text-sm text-[var(--ofi-stone)]">
               Spot your belonging? Start a private verification check directly.
             </p>
           </div>
-          <Link
-            href="/explore"
-            className="inline-flex items-center gap-1.5 min-h-[44px] rounded-[6px] border border-[#E4DFD3] bg-white px-4 text-sm font-medium text-[#1F1E1B] hover:bg-[#F5F1E8] transition-colors"
-          >
+          <Link href="/explore" className="ofi-btn-secondary">
             <span>View all items</span>
-            <ArrowRight className="h-4 w-4 text-[#5C5850]" />
+            <ArrowRight className="h-4 w-4 text-[var(--ofi-stone)]" aria-hidden="true" />
           </Link>
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label="Loading recent items"
+            className="grid grid-cols-1 md:grid-cols-3 gap-5"
+          >
             {[1, 2, 3].map((n) => (
               <div
                 key={n}
-                className="h-80 rounded-[10px] border border-[#E4DFD3] bg-white animate-pulse"
+                className="h-80 ofi-card animate-pulse"
               />
             ))}
           </div>
         ) : visibleRecent.length === 0 ? (
-          <div className="rounded-[10px] border border-[#E4DFD3] bg-white p-10 text-center space-y-3">
-            <p className="font-serif text-xl font-medium text-[#1F1E1B]">
+          <div className="ofi-card p-10 text-center space-y-3">
+            <p className="font-serif text-xl font-medium text-[var(--ofi-ink)]">
               No items logged yet.
             </p>
-            <p className="text-sm text-[#5C5850] max-w-md mx-auto">
+            <p className="text-sm text-[var(--ofi-stone)] max-w-md mx-auto">
               Log a lost or found item in 30 seconds, or open Demo mode to try
               matching immediately.
             </p>
             <div className="pt-2 flex flex-wrap justify-center gap-3">
-              <Link
-                href="/report/lost"
-                className="inline-flex items-center min-h-[44px] rounded-[6px] bg-[#2D4A3E] px-5 text-sm font-medium text-white hover:bg-[#1E332A]"
-              >
+              <Link href="/report/lost" className="ofi-btn-primary">
                 Report lost item
               </Link>
-              <Link
-                href="/auth"
-                className="inline-flex items-center min-h-[44px] rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] px-5 text-sm font-medium text-[#1F1E1B] hover:bg-[#EDE7DC]"
-              >
+              <Link href="/auth" className="ofi-btn-secondary bg-[var(--ofi-oat-low)]">
                 Try demo workspace
               </Link>
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <ul className="grid grid-cols-1 md:grid-cols-3 gap-5 list-none m-0 p-0">
             {visibleRecent.map((report) => (
-              <CaseCard key={report.id} report={report} />
+              <li key={report.id} className="min-w-0">
+                <CaseCard report={report} />
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </section>
     </div>

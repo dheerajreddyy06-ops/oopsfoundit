@@ -20,11 +20,11 @@ export function BrandLogo({
         className={`${iconSize} shrink-0`}
       />
       <span className="flex flex-col leading-none">
-        <span className="font-serif text-xl sm:text-2xl font-medium tracking-tight text-[#1F1E1B]">
+        <span className="font-serif text-xl sm:text-2xl font-medium tracking-tight text-[var(--ofi-ink)]">
           Oops! Found It
         </span>
         {showSubtitle && (
-          <span className="text-[9px] font-medium uppercase tracking-[0.22em] text-[#5C5850] mt-0.5">
+          <span className="text-[9px] font-medium uppercase tracking-[0.22em] text-[var(--ofi-stone)] mt-0.5">
             Lost &amp; Found
           </span>
         )}

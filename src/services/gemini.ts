@@ -5,7 +5,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { GoogleGenAI } from "@google/genai";
-import { DEFAULT_GEMINI_MODEL, ITEM_CATEGORIES } from "@/config/matching";
+import { SECURITY_LIMITS } from "@/config/limits";
+import {
+  ALLOWED_IMAGE_MIMES,
+  DEFAULT_GEMINI_MODEL,
+  ITEM_CATEGORIES,
+  MAX_UPLOAD_BYTES,
+} from "@/config/matching";
 import type {
   AdvisoryEvaluation,
   ExtractedAttributes,
@@ -94,10 +100,27 @@ export async function analyzeItemImage(
       );
       base64Data = buf.toString("base64");
     } else if (imageInput.startsWith("http://") || imageInput.startsWith("https://")) {
-      const res = await fetch(imageInput);
+      const res = await fetch(imageInput, {
+        signal: AbortSignal.timeout(SECURITY_LIMITS.mediaFetchTimeoutMs),
+      });
       if (!res.ok) throw new Error("Unable to fetch stored image for analysis.");
-      mimeType = res.headers.get("content-type")?.split(";")[0] || mimeType;
+      const rawMime = res.headers.get("content-type")?.split(";")[0]?.trim() || mimeType;
+      if (
+        !ALLOWED_IMAGE_MIMES.includes(
+          rawMime as (typeof ALLOWED_IMAGE_MIMES)[number]
+        )
+      ) {
+        throw new Error("Unsupported remote image content type.");
+      }
+      mimeType = rawMime;
+      const contentLength = Number(res.headers.get("content-length") || "0");
+      if (contentLength > MAX_UPLOAD_BYTES) {
+        throw new Error("Remote image exceeds maximum allowed size.");
+      }
       const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.byteLength === 0 || buf.byteLength > MAX_UPLOAD_BYTES) {
+        throw new Error("Remote image payload exceeds maximum allowed size.");
+      }
       base64Data = buf.toString("base64");
     }
 

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { Newsreader, Plus_Jakarta_Sans, Source_Code_Pro } from "next/font/google";
 import { AuthProvider } from "@/components/AuthProvider";
 import { Navbar } from "@/components/Navbar";
+import { ThemeProvider } from "@/components/ThemeProvider";
+import { THEME_STORAGE_KEY } from "@/utils/theme";
 import "./globals.css";
 
 const newsreader = Newsreader({
@@ -30,6 +32,8 @@ export const metadata: Metadata = {
     "Connect lost belongings with found reports using Gemini visual analysis, explainable matching, and private ownership verification.",
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{var k='${THEME_STORAGE_KEY}';var s=window.localStorage.getItem(k);var d=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;var m=(s==='light'||s==='dark')?s:(d?'dark':'light');var r=document.documentElement;r.setAttribute('data-theme',m);if(m==='dark'){r.classList.add('dark');}else{r.classList.remove('dark');}r.style.colorScheme=m;}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -38,50 +42,56 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${newsreader.variable} ${plusJakarta.variable} ${sourceCodePro.variable}`}
     >
-      <body className="min-h-screen bg-[#FAF8F4] text-[#1F1E1B] font-sans antialiased flex flex-col">
-        <AuthProvider>
-          <a
-            href="#main-content"
-            className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-[6px] focus:bg-[#2D4A3E] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
-          >
-            Skip to main content
-          </a>
-          <Navbar />
-          <main id="main-content" className="flex-1">
-            {children}
-          </main>
-          <footer className="bg-[#FAF8F4] border-t border-[#E4DFD3] py-6 mt-12">
-            <div className="w-full px-4 sm:px-6 lg:px-10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#5C5850]">
-              <span>Oops! Found It · Thoughtful AI-assisted item recovery</span>
-              <div className="flex flex-wrap items-center gap-4">
-                <Link
-                  href="/explore"
-                  className="hover:text-[#1F1E1B] transition-colors"
-                >
-                  Explore
-                </Link>
-                <Link
-                  href="/report/lost"
-                  className="hover:text-[#1F1E1B] transition-colors"
-                >
-                  Report item
-                </Link>
-                <Link
-                  href="/dashboard"
-                  className="hover:text-[#1F1E1B] transition-colors"
-                >
-                  Dashboard
-                </Link>
-                <span className="hidden sm:inline text-[#E4DFD3]">|</span>
-                <span className="font-mono text-[#5C5850]">
-                  AI advisory only · Human verification required
-                </span>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-screen bg-[var(--ofi-bg)] text-[var(--ofi-ink)] font-sans antialiased flex flex-col">
+        <ThemeProvider>
+          <AuthProvider>
+            <a
+              href="#main-content"
+              className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-[6px] focus:bg-[var(--ofi-primary)] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
+            >
+              Skip to main content
+            </a>
+            <Navbar />
+            <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
+              {children}
+            </main>
+            <footer className="bg-[var(--ofi-bg)] border-t border-[var(--ofi-border)] py-6 mt-12">
+              <div className="w-full px-4 sm:px-6 lg:px-10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[var(--ofi-stone)]">
+                <span>Oops! Found It · Thoughtful AI-assisted item recovery</span>
+                <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-4">
+                  <Link
+                    href="/explore"
+                    className="hover:text-[var(--ofi-ink)] transition-colors"
+                  >
+                    Explore
+                  </Link>
+                  <Link
+                    href="/report/lost"
+                    className="hover:text-[var(--ofi-ink)] transition-colors"
+                  >
+                    Report item
+                  </Link>
+                  <Link
+                    href="/dashboard"
+                    className="hover:text-[var(--ofi-ink)] transition-colors"
+                  >
+                    Dashboard
+                  </Link>
+                  <span className="hidden sm:inline text-[var(--ofi-border)]" aria-hidden="true">|</span>
+                  <span className="font-mono text-[var(--ofi-stone)]">
+                    AI advisory only · Human verification required
+                  </span>
+                </nav>
               </div>
-            </div>
-          </footer>
-        </AuthProvider>
+            </footer>
+          </AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

@@ -1,5 +1,10 @@
 "use client";
 
+/**
+ * @module components/ConfidenceMeter
+ * Visualizes weighted confidence, matching engine mode (Gemini AI vs Deterministic),
+ * narrative explanation, and an expandable 5-factor breakdown with ARIA progressbars.
+ */
 import React from "react";
 import { CheckCircle2, ChevronDown, Clock, Cpu, Sparkles } from "lucide-react";
 import { MATCHING_THRESHOLDS } from "@/config/matching";
@@ -35,14 +40,14 @@ export function ConfidenceMeter({
         <span
           className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium tabular-nums ${
             isHigh
-              ? "bg-[#E6F0EA] text-[#1B4332]"
-              : "bg-[#FDF3D7] text-[#6B4700]"
+              ? "bg-[var(--ofi-success-container)] text-[var(--ofi-success-ink)]"
+              : "bg-[var(--ofi-warning-container)] text-[var(--ofi-warning-ink)]"
           }`}
         >
           {isHigh ? (
-            <CheckCircle2 className="h-3.5 w-3.5" />
+            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
           ) : (
-            <Clock className="h-3.5 w-3.5" />
+            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
           )}
           <span>
             {pct}% {isHigh ? "Strong match" : "Possible match"}
@@ -52,18 +57,18 @@ export function ConfidenceMeter({
         <span
           className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${
             matchingMode === "gemini-ai"
-              ? "bg-[#2D4A3E] text-white"
-              : "bg-[#EDE7DC] text-[#5C5850]"
+              ? "bg-[var(--ofi-primary)] text-white"
+              : "bg-[var(--ofi-oat)] text-[var(--ofi-stone)]"
           }`}
         >
           {matchingMode === "gemini-ai" ? (
             <>
-              <Sparkles className="h-3 w-3 text-[#E6EFEA]" />
+              <Sparkles className="h-3 w-3 opacity-90" aria-hidden="true" />
               <span>Gemini AI match</span>
             </>
           ) : (
             <>
-              <Cpu className="h-3 w-3" />
+              <Cpu className="h-3 w-3" aria-hidden="true" />
               <span>Standard match</span>
             </>
           )}
@@ -71,15 +76,15 @@ export function ConfidenceMeter({
       </div>
 
       {explanation && (
-        <div className="rounded-[8px] bg-[#F5F1E8] border border-[#E4DFD3] p-3.5 text-sm text-[#1F1E1B] leading-relaxed">
+        <div className="rounded-[8px] bg-[var(--ofi-oat-low)] border border-[var(--ofi-border)] p-3.5 text-sm text-[var(--ofi-ink)] leading-relaxed">
           <p>{explanation}</p>
         </div>
       )}
 
-      <details className="rounded-[8px] border border-[#E4DFD3] bg-[#FAF8F4] px-3.5 py-2.5 text-xs">
-        <summary className="cursor-pointer font-medium text-[#5C5850] hover:text-[#1F1E1B] flex items-center justify-between list-none">
+      <details className="rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-bg)] px-3.5 py-2.5 text-xs">
+        <summary className="cursor-pointer font-medium text-[var(--ofi-stone)] hover:text-[var(--ofi-ink)] flex items-center justify-between list-none">
           <span>See why AI scored this {pct}%</span>
-          <ChevronDown className="h-4 w-4" />
+          <ChevronDown className="h-4 w-4" aria-hidden="true" />
         </summary>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-3 pb-1">
           {factors.map((f) => {
@@ -87,22 +92,29 @@ export function ConfidenceMeter({
             return (
               <div
                 key={f.label}
-                className="rounded-[6px] bg-white border border-[#E4DFD3] p-2.5"
+                className="rounded-[6px] bg-[var(--ofi-surface)] border border-[var(--ofi-border)] p-2.5"
               >
-                <div className="flex items-center justify-between text-[11px] font-medium text-[#5C5850] mb-1.5">
+                <div className="flex items-center justify-between text-[11px] font-medium text-[var(--ofi-stone)] mb-1.5">
                   <span>{f.label}</span>
-                  <span className="font-mono font-medium text-[#1F1E1B] tabular-nums">
+                  <span className="font-mono font-medium text-[var(--ofi-ink)] tabular-nums">
                     {factorPct}%
                   </span>
                 </div>
-                <div className="h-1.5 w-full rounded-full bg-[#EDE7DC] overflow-hidden">
+                <div
+                  role="progressbar"
+                  aria-label={`${f.label} similarity score`}
+                  aria-valuenow={factorPct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  className="h-1.5 w-full rounded-full bg-[var(--ofi-oat)] overflow-hidden"
+                >
                   <div
                     className={`h-full rounded-full ${
                       factorPct >= 70
-                        ? "bg-[#2D6A4F]"
+                        ? "bg-[var(--ofi-success)]"
                         : factorPct >= 40
-                          ? "bg-[#9A6700]"
-                          : "bg-[#78736A]"
+                          ? "bg-[var(--ofi-warning)]"
+                          : "bg-[var(--ofi-outline)]"
                     }`}
                     style={{ width: `${factorPct}%` }}
                   />

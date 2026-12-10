@@ -1,13 +1,20 @@
 /**
- * Centralized, configurable bounds, rate limits, pagination sizes, and
- * cryptographic/verification constants (supports optional environment overrides).
+ * Centralized, configurable bounds, rate limits, pagination sizes, endpoints,
+ * and cryptographic/verification constants (supports optional environment overrides).
  */
 
-function envInt(key: string, fallback: number): number {
-  const raw = process.env[key];
+export function envInt(key: string, fallback: number): number {
+  const raw = typeof process !== "undefined" && process.env ? process.env[key] : undefined;
   if (!raw) return fallback;
   const parsed = Number.parseInt(raw, 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+export function envFloat(key: string, fallback: number, min = 0, max = 1): number {
+  const raw = typeof process !== "undefined" && process.env ? process.env[key] : undefined;
+  if (!raw) return fallback;
+  const parsed = Number.parseFloat(raw);
+  return Number.isFinite(parsed) && parsed >= min && parsed <= max ? parsed : fallback;
 }
 
 export const FIELD_LIMITS = {
@@ -30,6 +37,11 @@ export const FIELD_LIMITS = {
   displayName: 100,
   email: 254,
   mediaUrl: 2048,
+  answerText: 500,
+  maxSubmittedAnswers: 10,
+  defaultSanitizeLength: 1000,
+  publicNameSingle: 24,
+  publicNameFirst: 20,
 } as const;
 
 export const API_PAYLOAD_LIMITS = {
@@ -50,9 +62,11 @@ export const RATE_LIMITS = {
 } as const;
 
 export const PAGINATION = {
-  explorePageSize: 24,
-  searchDebounceMs: 200,
-  recentPreviewCount: 3,
+  explorePageSize: envInt("EXPLORE_PAGE_SIZE", 24),
+  searchDebounceMs: envInt("SEARCH_DEBOUNCE_MS", 200),
+  recentPreviewCount: envInt("RECENT_PREVIEW_COUNT", 3),
+  dashboardNotificationPreview: envInt("DASHBOARD_NOTIF_PREVIEW", 4),
+  maxSandboxListLimit: envInt("MAX_SANDBOX_LIST_LIMIT", 100),
 } as const;
 
 export const SECURITY_LIMITS = {
@@ -62,4 +76,35 @@ export const SECURITY_LIMITS = {
   scryptSaltBytes: 16,
   matchBatchConcurrency: envInt("MATCH_BATCH_CONCURRENCY", 4),
   geminiPairTimeoutMs: envInt("GEMINI_PAIR_TIMEOUT_MS", 12_000),
+  mediaFetchTimeoutMs: envInt("MEDIA_FETCH_TIMEOUT_MS", 10_000),
+  defaultCertCacheMs: envInt("FIREBASE_CERT_CACHE_MS", 3_600_000),
+  jwtClockSkewSec: envInt("JWT_CLOCK_SKEW_SEC", 300),
+  minVerificationSecretLength: 32,
+  sandboxUidMaxLength: 64,
+} as const;
+
+export const EXTERNAL_ENDPOINTS = {
+  firebaseCertsUrl:
+    (typeof process !== "undefined" && process.env?.FIREBASE_AUTH_CERTS_URL?.trim()) ||
+    "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com",
+  firebaseIssuerPrefix:
+    (typeof process !== "undefined" && process.env?.FIREBASE_ISSUER_PREFIX?.trim()) ||
+    "https://securetoken.google.com/",
+  firestoreBasePrefix:
+    (typeof process !== "undefined" && process.env?.FIRESTORE_BASE_PREFIX?.trim()) ||
+    "https://firestore.googleapis.com/v1/projects/",
+} as const;
+
+export const MEDIA_POLICY = {
+  maxImageUrlLength: 10 * 1024 * 1024,
+  trustedHostSuffixes: [
+    ".public.blob.vercel-storage.com",
+    ".blob.vercel-storage.com",
+  ] as const,
+  trustedExactHosts: [
+    "firebasestorage.googleapis.com",
+    "storage.googleapis.com",
+  ] as const,
+  caseNumberMin: 1000,
+  caseNumberSpan: 9000,
 } as const;
