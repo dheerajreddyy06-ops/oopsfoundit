@@ -1105,6 +1105,9 @@ test("HTTP route handlers enforce auth, validation, magic bytes, SSRF & Cache-Co
     );
     assert.equal(analyze200.status, 200);
     assert.match(analyze200.headers.get("cache-control") || "", /no-store/);
+    const analyze200Json = await analyze200.json();
+    assert.equal(analyze200Json.diagnosticCode, "NOT_CONFIGURED");
+    assert.match(analyze200Json.fallbackReason || "", /GEMINI_API_KEY/i);
 
     // Specialist INVALID_IMAGE validation error must yield 400
     process.env.GEMINI_API_KEY = "unit-test-invalid-image-key";

@@ -22,6 +22,7 @@ import type {
 } from "@/types";
 import { logApiEvent } from "@/utils/logger";
 import { hashPasswordScrypt, verifyPasswordScrypt } from "@/utils/password";
+import { compareReportsByLatestListing } from "@/utils/validation";
 
 export type HandlerResult<T = Record<string, unknown>> =
   | ({ status: number; body: T } & { ok: true })
@@ -104,7 +105,7 @@ export async function handleSandboxGet(params: {
   // Explicitly strip sealedClues from public listing payloads
   const sortedReports = Object.values(db.reports)
     .map((r) => ({ ...r, sealedClues: undefined }))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    .sort(compareReportsByLatestListing);
 
   let publicReports = sortedReports;
   let hasMore = false;

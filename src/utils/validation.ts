@@ -112,6 +112,62 @@ export function toSafeIsoDate(localDateTimeValue: string): string {
   return parsed.toISOString();
 }
 
+/**
+ * Parses an ISO date/timestamp string into epoch milliseconds, returning 0 if invalid.
+ */
+function parseTimestampMs(value?: string): number {
+  if (!value) return 0;
+  const ms = new Date(value).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+/**
+ * Returns the canonical listing timestamp (createdAt) in epoch milliseconds,
+ * falling back to eventDate only when createdAt is absent or invalid.
+ */
+export function getReportListingTimestampMs(report: {
+  createdAt?: string;
+  eventDate?: string;
+}): number {
+  return parseTimestampMs(report.createdAt) || parseTimestampMs(report.eventDate);
+}
+
+/**
+ * Comparator that sorts Lost & Found reports strictly latest-first by listing
+ * time (`createdAt` descending, e.g., 10:30 PM listed before 10:00 PM).
+ */
+export function compareReportsByLatestListing<
+  T extends { createdAt?: string; eventDate?: string; id?: string },
+>(a: T, b: T): number {
+  const diff = getReportListingTimestampMs(b) - getReportListingTimestampMs(a);
+  if (diff !== 0) return diff;
+  return (b.id || "").localeCompare(a.id || "");
+}
+
+/**
+ * Formats an ISO timestamp with explicit date and local time (`Dec 10, 10:30 PM`)
+ * so users can verify latest-first listing order at a glance.
+ */
+export function formatListingTimestamp(
+  isoValue?: string,
+  fallbackIso?: string
+): string {
+  const target = (isoValue && parseTimestampMs(isoValue) > 0 ? isoValue : fallbackIso) || "";
+  if (!target) return "Recently";
+  try {
+    const d = new Date(target);
+    if (Number.isNaN(d.getTime())) return target;
+    return d.toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  } catch {
+    return target;
+  }
+}
+
 const VALID_EXTRACTION_MODES = new Set<ExtractedAttributes["extractionMode"]>([
   "gemini-ai",
   "manual",

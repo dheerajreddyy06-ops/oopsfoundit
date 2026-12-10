@@ -22,6 +22,7 @@ import {
   runMatchScanForReport,
 } from "@/services/data-client";
 import type { ItemReport, MatchRecord, NotificationItem } from "@/types";
+import { compareReportsByLatestListing } from "@/utils/validation";
 
 type DashTab = "matches" | "reports" | "notifications";
 
@@ -106,7 +107,10 @@ function DashboardContent() {
   }, [reports]);
 
   const myReports = useMemo(
-    () => reports.filter((r) => r.ownerId === user?.uid),
+    () =>
+      reports
+        .filter((r) => r.ownerId === user?.uid)
+        .sort(compareReportsByLatestListing),
     [reports, user?.uid]
   );
 

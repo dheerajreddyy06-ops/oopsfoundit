@@ -185,19 +185,27 @@ export async function uploadImageFile(
 
 export async function analyzeUploadedImage(
   session: CallerSession,
-  imageUrl: string
+  imageUrl: string,
+  inlinePayload?: { base64Data: string; mimeType: string }
 ): Promise<{
   suggestedCategory: ItemCategory;
   suggestedTitle: string;
   suggestedDescription: string;
   attributes: ExtractedAttributes;
   detectedObjects: DetectedImageObject[];
+  fallbackReason?: string;
+  diagnosticCode?: string;
 }> {
   const headers = await buildAuthHeaders(session);
   const res = await fetch(API_ENDPOINTS.analyzeImage, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify({ imageUrl }),
+    body: JSON.stringify({
+      imageUrl,
+      ...(inlinePayload
+        ? { base64Data: inlinePayload.base64Data, mimeType: inlinePayload.mimeType }
+        : {}),
+    }),
   });
   const data = (await res.json()) as {
     suggestedCategory?: ItemCategory;
@@ -205,6 +213,8 @@ export async function analyzeUploadedImage(
     suggestedDescription?: string;
     attributes?: ExtractedAttributes;
     detectedObjects?: DetectedImageObject[];
+    fallbackReason?: string;
+    diagnosticCode?: string;
     error?: string;
   };
   if (!res.ok || !data.attributes) {
@@ -216,6 +226,8 @@ export async function analyzeUploadedImage(
     suggestedDescription: data.suggestedDescription || "",
     attributes: data.attributes,
     detectedObjects: Array.isArray(data.detectedObjects) ? data.detectedObjects : [],
+    fallbackReason: data.fallbackReason,
+    diagnosticCode: data.diagnosticCode,
   };
 }
 

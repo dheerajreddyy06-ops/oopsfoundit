@@ -11,6 +11,9 @@ import { createSafeErrorBody, noStoreInit } from "@/utils/api-security";
 import { logApiEvent } from "@/utils/logger";
 import { isAllowedImageSourceUrl } from "@/utils/validation";
 
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
   const guard = await guardApiRoute<{
     imageUrl?: string;
@@ -74,7 +77,10 @@ export async function POST(req: NextRequest) {
       status: 200,
       latencyMs: Date.now() - startedAt,
       mode: result.attributes.extractionMode,
-      meta: { objectCount: result.detectedObjects.length },
+      meta: {
+        objectCount: result.detectedObjects.length,
+        ...(result.diagnosticCode ? { diagnosticCode: result.diagnosticCode } : {}),
+      },
     });
     return NextResponse.json(result, noStoreInit(200));
   } catch {

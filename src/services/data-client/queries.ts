@@ -21,6 +21,7 @@ import {
 import { getFirebaseDb, isFirebaseConfigured } from "@/config/firebase-client";
 import { API_ENDPOINTS, PAGINATION } from "@/config/limits";
 import type { ItemReport, MatchRecord, NotificationItem } from "@/types";
+import { compareReportsByLatestListing } from "@/utils/validation";
 import {
   type CallerSession,
   buildAuthHeaders,
@@ -60,7 +61,9 @@ export async function listPublicReportsPage(
     const snap = await getDocs(q);
     const hasMore = snap.docs.length > pageSize;
     const docs = snap.docs.slice(0, pageSize);
-    const reports = docs.map((d) => normalizeReport(d.id, d.data()));
+    const reports = docs
+      .map((d) => normalizeReport(d.id, d.data()))
+      .sort(compareReportsByLatestListing);
     const nextCursor =
       hasMore && reports.length > 0
         ? reports[reports.length - 1].createdAt
@@ -81,7 +84,7 @@ export async function listPublicReportsPage(
     nextCursor?: string | null;
   };
   return {
-    reports: data.reports || [],
+    reports: (data.reports || []).slice().sort(compareReportsByLatestListing),
     hasMore: Boolean(data.hasMore),
     nextCursor: data.nextCursor || null,
   };
@@ -146,9 +149,7 @@ export async function getUserDashboardData(session: CallerSession): Promise<{
       }
     }
 
-    const reports = Array.from(reportMap.values()).sort((a, b) =>
-      b.createdAt.localeCompare(a.createdAt)
-    );
+    const reports = Array.from(reportMap.values()).sort(compareReportsByLatestListing);
 
     const notifications = notifSnap.docs
       .map((d) => normalizeNotification(d.id, d.data()))
@@ -166,7 +167,7 @@ export async function getUserDashboardData(session: CallerSession): Promise<{
     notifications?: NotificationItem[];
   };
   return {
-    reports: data.reports || [],
+    reports: (data.reports || []).slice().sort(compareReportsByLatestListing),
     matches: data.matches || [],
     notifications: data.notifications || [],
   };

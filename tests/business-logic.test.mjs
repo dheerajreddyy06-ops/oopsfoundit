@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { srcUrl } from "./ts-loader.mjs";
 
-const { FIELD_LIMITS } = await import(srcUrl("src/config/limits.ts"));
+const { cleanEnvValue, FIELD_LIMITS } = await import(srcUrl("src/config/limits.ts"));
 const { MATCHING_THRESHOLDS, MATCHING_WEIGHTS, SCORING_CONFIG } = await import(
   srcUrl("src/config/matching.ts")
 );
@@ -20,6 +20,8 @@ const {
   tokenize,
 } = await import(srcUrl("src/utils/scoring.ts"));
 const {
+  compareReportsByLatestListing,
+  formatListingTimestamp,
   formatPublicOwnerName,
   generateCaseNumber,
   getLocalDateTimeInputValue,
@@ -514,4 +516,87 @@ test("Image analysis specialist normalizes Phone/Apparel/Logo/Other, deduplicate
   assert.equal(apparelOnly.attributes.brandOrModel, "");
   assert.equal(apparelOnly.attributes.material, "");
   assert.deepEqual(apparelOnly.attributes.colors, ["Black"]);
+
+  // Plural "Headphones" + "Audio Equipment" + SONY Logo maps cleanly to Electronics + "SONY Headphones"
+  const headphonesNormalized = normalizeDetectedObjects([
+    {
+      object_type: "Other",
+      identified_name: "Headphones",
+      attributes: {
+        category: "Audio Equipment",
+        description: "Over-ear wireless headphones in black resting on a desk surface.",
+        primary_colors: ["black"],
+        material: "[MATERIAL]",
+        visible_text: "SONY",
+      },
+    },
+    {
+      object_type: "Logo",
+      identified_name: "SONY",
+      attributes: {
+        brand_name: "SONY",
+        logo_type: "Text",
+        visual_description: "Uppercase lettering reading SONY on the headband",
+        dominant_colors: ["black"],
+        text: "SONY",
+      },
+    },
+  ]);
+  const mappedHeadphones = deriveAnalysisFromDetectedObjects(
+    headphonesNormalized.objects,
+    "gemini-ai"
+  );
+  assert.equal(mappedHeadphones.suggestedCategory, "Electronics");
+  assert.equal(mappedHeadphones.suggestedTitle, "SONY Headphones");
+});
+
+test("compareReportsByLatestListing sorts 10:30 PM strictly before 10:00 PM and formats listing timestamp", () => {
+  const listed1000Pm = makeReport({
+    id: "item-1000pm",
+    title: "Listed earlier at 10:00 PM",
+    eventDate: "2026-12-10T21:55:00.000Z",
+    createdAt: "2026-12-10T22:00:00.000Z",
+  });
+  listed1000Pm.createdAt = "2026-12-10T22:00:00.000Z";
+
+  const listed1030Pm = makeReport({
+    id: "item-1030pm",
+    title: "Listed later at 10:30 PM",
+    // Even if incident happened earlier (Dec 9), listing timestamp 10:30 PM must rank first
+    eventDate: "2026-12-09T16:00:00.000Z",
+  });
+  listed1030Pm.createdAt = "2026-12-10T22:30:00.000Z";
+
+  const listed1015Pm = makeReport({
+    id: "item-1015pm",
+    title: "Listed between at 10:15 PM",
+  });
+  listed1015Pm.createdAt = "2026-12-10T22:15:00.000Z";
+
+  const sorted = [listed1000Pm, listed1015Pm, listed1030Pm].sort(
+    compareReportsByLatestListing
+  );
+  assert.deepEqual(
+    sorted.map((r) => r.id),
+    ["item-1030pm", "item-1015pm", "item-1000pm"]
+  );
+
+  // Tie-breaker deterministic ordering when createdAt timestamps are identical
+  const tieA = makeReport({ id: "a-report" });
+  const tieB = makeReport({ id: "b-report" });
+  tieA.createdAt = "2026-12-10T22:30:00.000Z";
+  tieB.createdAt = "2026-12-10T22:30:00.000Z";
+  assert.deepEqual(
+    [tieA, tieB].sort(compareReportsByLatestListing).map((r) => r.id),
+    ["b-report", "a-report"]
+  );
+
+  const formatted = formatListingTimestamp("2026-12-10T22:30:00.000Z");
+  assert.match(formatted, /(AM|PM)/);
+  assert.equal(formatListingTimestamp("not-a-date", ""), "Recently");
+  assert.equal(formatListingTimestamp("", ""), "Recently");
+
+  assert.equal(cleanEnvValue('  "gemini-3.5-flash-lite\\n"  '), "gemini-3.5-flash-lite");
+  assert.equal(cleanEnvValue("'secret-token'"), "secret-token");
+  assert.equal(cleanEnvValue("   "), undefined);
 });

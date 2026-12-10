@@ -7,11 +7,12 @@
  */
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Camera, Upload } from "lucide-react";
 import { CaseCard } from "@/components/report/CaseCard";
 import { PAGINATION } from "@/config/limits";
 import { listPublicReports } from "@/services/data-client";
 import type { ItemReport } from "@/types";
+import { compareReportsByLatestListing } from "@/utils/validation";
 
 export default function LandingPage() {
   const [recentReports, setRecentReports] = useState<ItemReport[]>([]);
@@ -31,11 +32,12 @@ export default function LandingPage() {
     };
   }, []);
 
-  const showcaseWithPhoto = recentReports.find((r) => Boolean(r.imageUrl));
   const recoveredCount = recentReports.filter(
     (r) => r.status === "recovered"
   ).length;
-  const visibleRecent = recentReports.slice(0, PAGINATION.recentPreviewCount);
+  const visibleRecent = [...recentReports]
+    .sort(compareReportsByLatestListing)
+    .slice(0, PAGINATION.recentPreviewCount);
 
   return (
     <div className="w-full px-4 sm:px-6 lg:px-10 py-8 lg:py-10 space-y-10">
@@ -113,71 +115,46 @@ export default function LandingPage() {
           </ol>
         </div>
 
-        {/* Right Editorial Showcase Frame */}
+        {/* Right Editorial Upload Prompt Card */}
         <div className="lg:col-span-5">
           <figure className="ofi-card-muted p-4 flex flex-col gap-3">
-            {showcaseWithPhoto?.imageUrl ? (
-              <img
-                src={showcaseWithPhoto.imageUrl}
-                alt={showcaseWithPhoto.title}
-                className="w-full h-80 sm:h-96 object-cover rounded-[6px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)]"
-              />
-            ) : (
-              <div className="w-full h-80 sm:h-96 rounded-[6px] border border-[var(--ofi-border)] bg-[var(--ofi-oat)] flex flex-col items-center justify-center p-8 text-center gap-4">
-                <svg
-                  className="w-28 h-28 text-[var(--ofi-primary-ink)]"
-                  viewBox="0 0 120 120"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <circle
-                    cx="60"
-                    cy="60"
-                    r="46"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeDasharray="4 4"
-                  />
-                  <rect
-                    x="36"
-                    y="40"
-                    width="48"
-                    height="36"
-                    rx="6"
-                    fill="var(--ofi-surface)"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  />
-                  <circle
-                    cx="60"
-                    cy="58"
-                    r="9"
-                    stroke="var(--ofi-secondary)"
-                    strokeWidth="2"
-                  />
-                  <path
-                    d="M46 40l4-6h20l4 6"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-                <div className="space-y-1 max-w-xs">
-                  <p className="font-serif text-lg font-medium text-[var(--ofi-ink)]">
-                    Community recovery ledger
-                  </p>
-                  <p className="text-xs text-[var(--ofi-stone)]">
-                    Upload a photograph when reporting to let Gemini spot colors,
-                    brands, and subtle marks automatically.
-                  </p>
-                </div>
+            <div className="w-full min-h-[20rem] sm:min-h-[24rem] rounded-[6px] border border-dashed border-[var(--ofi-outline)] bg-[var(--ofi-oat-low)] flex flex-col items-center justify-center p-6 sm:p-8 text-center gap-4">
+              <div className="h-14 w-14 rounded-full bg-[var(--ofi-primary-container)] text-[var(--ofi-primary-ink)] flex items-center justify-center">
+                <Camera className="h-7 w-7" aria-hidden="true" />
               </div>
-            )}
+              <div className="space-y-1.5 max-w-sm">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--ofi-secondary-ink)]">
+                  AI photo identification
+                </p>
+                <p className="font-serif text-xl font-medium text-[var(--ofi-ink)]">
+                  Upload a picture of your item
+                </p>
+                <p className="text-xs sm:text-sm text-[var(--ofi-stone)] leading-relaxed">
+                  Share a photo of what you lost or found. Gemini Vision reads
+                  what the image contains—brand, colors, logos, and clues—right
+                  underneath your picture.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                <Link
+                  href="/report/lost"
+                  className="ofi-btn-primary px-4 py-2 text-xs sm:text-sm inline-flex items-center gap-1.5"
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Upload lost photo</span>
+                </Link>
+                <Link
+                  href="/report/found"
+                  className="ofi-btn-secondary px-4 py-2 text-xs sm:text-sm inline-flex items-center gap-1.5"
+                >
+                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Upload found photo</span>
+                </Link>
+              </div>
+            </div>
             <figcaption className="flex items-center justify-between gap-2 pt-1 text-xs">
               <span className="text-[var(--ofi-stone)] truncate">
-                {showcaseWithPhoto
-                  ? `Latest photo · ${showcaseWithPhoto.title}`
-                  : "Private verification · Human-confirmed handover"}
+                AI Vision · Identifies objects &amp; verifies clues privately
               </span>
               <span className="font-mono text-[var(--ofi-primary-ink)] font-medium tabular-nums shrink-0">
                 {recoveredCount > 0

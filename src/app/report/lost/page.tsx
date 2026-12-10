@@ -25,7 +25,7 @@ import {
   listPublicReports,
 } from "@/services/data-client";
 import type { ItemCategory, ItemReport } from "@/types";
-import { toSafeIsoDate } from "@/utils/validation";
+import { compareReportsByLatestListing, toSafeIsoDate } from "@/utils/validation";
 
 const DRAFT_KEY = "lfd_draft_lost_v1";
 
@@ -90,6 +90,7 @@ export default function ReportLostPage() {
                 r.status !== "recovered" &&
                 r.ownerId !== user?.uid
             )
+            .sort(compareReportsByLatestListing)
             .slice(0, PAGINATION.recentPreviewCount)
         );
       })

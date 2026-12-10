@@ -6,6 +6,7 @@ import {
   Loader2,
   RotateCcw,
   Sparkles,
+  Upload,
   X,
 } from "lucide-react";
 import { useAuth } from "@/components/layout/AuthProvider";
@@ -34,6 +35,58 @@ interface ImageUploadExtractorProps {
   onBusyChange?: (busy: boolean) => void;
 }
 
+const MAX_INLINE_ANALYSIS_DIM = 1280;
+const MAX_INLINE_ANALYSIS_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Generates a compact JPEG base64 copy client-side so `/api/analyze-image` can
+ * inspect visual pixels immediately without waiting on remote CDN propagation.
+ */
+async function prepareInlineImagePayload(
+  file: File
+): Promise<{ base64Data: string; mimeType: string } | undefined> {
+  try {
+    if (typeof document === "undefined") return undefined;
+
+    if (file.size <= MAX_INLINE_ANALYSIS_BYTES && /^image\/(jpeg|png|webp)$/.test(file.type)) {
+      const directDataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+        reader.onerror = () => reject(new Error("Read failed"));
+        reader.readAsDataURL(file);
+      });
+      const comma = directDataUrl.indexOf(",");
+      if (comma > 0) {
+        return { base64Data: directDataUrl.slice(comma + 1), mimeType: file.type };
+      }
+    }
+
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(
+      1,
+      MAX_INLINE_ANALYSIS_DIM / Math.max(bitmap.width, bitmap.height)
+    );
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      bitmap.close();
+      return undefined;
+    }
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+    const idx = dataUrl.indexOf(",");
+    if (idx <= 0) return undefined;
+    return { base64Data: dataUrl.slice(idx + 1), mimeType: "image/jpeg" };
+  } catch {
+    return undefined;
+  }
+}
+
 export function ImageUploadExtractor({
   imageUrl,
   attributes,
@@ -44,6 +97,7 @@ export function ImageUploadExtractor({
   onBusyChange,
 }: ImageUploadExtractorProps) {
   const { getCallerSession } = useAuth();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const lastFileRef = useRef<File | null>(null);
   const previewFallbackRef = useRef<string | null>(null);
   const [previewFallbackUrl, setPreviewFallbackUrl] = useState<string | null>(null);
@@ -52,6 +106,7 @@ export function ImageUploadExtractor({
   const [analyzing, setAnalyzing] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [fallbackReason, setFallbackReason] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [detectedObjects, setDetectedObjects] = useState<DetectedImageObject[]>([]);
   const [aiSuggestion, setAiSuggestion] = useState<{
@@ -80,30 +135,26 @@ export function ImageUploadExtractor({
     setPreviewFallbackUrl(nextUrl);
   }
 
-  async function processFile(file: File) {
-    lastFileRef.current = file;
-    replacePreviewFallback(URL.createObjectURL(file));
-    setImgLoadFailed(false);
+  async function runImageIdentification(
+    targetUrl: string,
+    inlinePayload?: { base64Data: string; mimeType: string }
+  ) {
     const session = getCallerSession();
     if (!session) {
-      setError("Please sign in first to upload a photograph.");
+      setError("Please sign in first to identify this photograph.");
       return;
     }
 
+    setAnalyzing(true);
     setError(null);
-    setStatusMessage("Step 1/2: Uploading photograph...");
-    setUploading(true);
+    setFallbackReason(null);
+    setStatusMessage("Step 2/2: Identifying what this image contains...");
 
     try {
-      const uploaded = await uploadImageFile(session, file);
-      onImageChange(uploaded.url);
-      setUploading(false);
-
-      setAnalyzing(true);
-      setStatusMessage("Step 2/2: Identifying objects & visual clues...");
-      const analysis = await analyzeUploadedImage(session, uploaded.url);
+      const analysis = await analyzeUploadedImage(session, targetUrl, inlinePayload);
       onAttributesChange(analysis.attributes);
       setDetectedObjects(analysis.detectedObjects);
+      setFallbackReason(analysis.fallbackReason || null);
       setAiSuggestion({
         title: analysis.suggestedTitle,
         description: analysis.suggestedDescription,
@@ -133,10 +184,46 @@ export function ImageUploadExtractor({
       setStatusMessage(
         analysis.attributes.extractionMode === "gemini-ai"
           ? analysis.detectedObjects.length > 0
-            ? `Identified ${analysis.detectedObjects.length} object(s) from your photograph — review verified details below.`
-            : "Visual details extracted — you can review or edit them below."
-          : "Photo uploaded. You can optionally add colors or brand details below."
+            ? `Identified ${analysis.detectedObjects.length} object(s) from your photograph — review "What does this image contain?" below.`
+            : "Photo scanned — review findings below or enter additional details manually."
+          : analysis.fallbackReason ||
+            "Photo uploaded. Click Retry identification below or add visual details manually."
       );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Image analysis failed.";
+      setStatusMessage(null);
+      setFallbackReason(msg);
+      setError(msg);
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
+  async function processFile(file: File) {
+    lastFileRef.current = file;
+    replacePreviewFallback(URL.createObjectURL(file));
+    setImgLoadFailed(false);
+    const session = getCallerSession();
+    if (!session) {
+      setError("Please sign in first to upload a photograph.");
+      return;
+    }
+
+    setError(null);
+    setFallbackReason(null);
+    setDetectedObjects([]);
+    setStatusMessage("Step 1/2: Uploading photograph...");
+    setUploading(true);
+
+    try {
+      const [uploaded, inlinePayload] = await Promise.all([
+        uploadImageFile(session, file),
+        prepareInlineImagePayload(file),
+      ]);
+      onImageChange(uploaded.url);
+      setUploading(false);
+
+      await runImageIdentification(uploaded.url, inlinePayload);
     } catch (err) {
       setStatusMessage(null);
       setError(err instanceof Error ? err.message : "Upload failed.");
@@ -144,6 +231,14 @@ export function ImageUploadExtractor({
       setUploading(false);
       setAnalyzing(false);
     }
+  }
+
+  async function handleRetryIdentify() {
+    if (!imageUrl || uploading || analyzing) return;
+    const inlinePayload = lastFileRef.current
+      ? await prepareInlineImagePayload(lastFileRef.current)
+      : undefined;
+    await runImageIdentification(imageUrl, inlinePayload);
   }
 
   async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
@@ -158,6 +253,7 @@ export function ImageUploadExtractor({
     replacePreviewFallback(null);
     setDetectedObjects([]);
     setAiSuggestion({ title: "", description: "", category: "Other" });
+    setFallbackReason(null);
     setImgLoadFailed(false);
     setStatusMessage(null);
     setError(null);
@@ -166,17 +262,40 @@ export function ImageUploadExtractor({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[13px] font-medium text-[var(--ofi-ink)]">
-          Photograph (optional)
+          Upload a picture (optional)
         </span>
-        {analyzing && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ofi-warning-container)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ofi-warning-ink)]">
-            <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-            <span>Reading photo...</span>
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          {analyzing && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ofi-warning-container)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ofi-warning-ink)]">
+              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+              <span>Reading photo...</span>
+            </span>
+          )}
+          {imageUrl && !uploading && (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="ofi-btn-secondary min-h-[32px] px-2.5 text-xs inline-flex items-center gap-1.5"
+            >
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Upload another picture</span>
+            </button>
+          )}
+        </div>
       </div>
+
+      <input
+        ref={fileInputRef}
+        id="item-photo-upload"
+        name="item-photo-upload"
+        type="file"
+        aria-label="Upload item photograph"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={(e) => void handleFileSelect(e)}
+        className="sr-only"
+      />
 
       {!imageUrl ? (
         <label
@@ -208,19 +327,11 @@ export function ImageUploadExtractor({
               ? "Uploading photograph..."
               : isDragging
                 ? "Drop image to upload"
-                : "Drop an image here, or browse files"}
+                : "Ask AI to identify: drop an image here or click to upload"}
           </span>
           <span className="text-xs text-[var(--ofi-stone)]">
-            JPG, PNG, or WebP up to 5 MB — helps visual matching.
+            JPG, PNG, or WebP up to 5 MB — identifies objects &amp; shows what your image contains below.
           </span>
-          <input
-            id="item-photo-upload"
-            name="item-photo-upload"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={(e) => void handleFileSelect(e)}
-            className="sr-only"
-          />
         </label>
       ) : (
         <div className="relative rounded-[10px] overflow-hidden border border-[var(--ofi-border)] bg-[var(--ofi-oat-low)]">
@@ -273,7 +384,11 @@ export function ImageUploadExtractor({
         <p
           role="status"
           aria-live="polite"
-          className="ofi-alert-success text-xs flex items-center gap-2"
+          className={`text-xs flex items-center gap-2 ${
+            fallbackReason && detectedObjects.length === 0
+              ? "ofi-alert-warning"
+              : "ofi-alert-success"
+          }`}
         >
           <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{statusMessage}</span>
@@ -281,10 +396,16 @@ export function ImageUploadExtractor({
       )}
 
       <DetectedObjectsPanel
+        hasImage={Boolean(imageUrl)}
+        analyzing={analyzing}
+        extractionMode={attributes.extractionMode}
+        attributesSummary={attributes.summary}
+        fallbackReason={fallbackReason}
         objects={detectedObjects}
         suggestedTitle={aiSuggestion.title}
         suggestedDescription={aiSuggestion.description}
         suggestedCategory={aiSuggestion.category}
+        onRetryScan={imageUrl ? () => void handleRetryIdentify() : undefined}
         onApplyToForm={
           onApplySuggestions
             ? (patch) => onApplySuggestions(patch, true)

@@ -19,6 +19,7 @@ import {
   listPublicReportsPage,
 } from "@/services/data-client";
 import type { ItemReport, ReportStatus, ReportType } from "@/types";
+import { compareReportsByLatestListing } from "@/utils/validation";
 
 function ExploreContent() {
   const router = useRouter();
@@ -57,7 +58,7 @@ function ExploreContent() {
     listPublicReportsPage(PAGINATION.explorePageSize)
       .then((page) => {
         if (active) {
-          setReports(page.reports);
+          setReports([...page.reports].sort(compareReportsByLatestListing));
           setHasMore(page.hasMore);
           setNextCursor(page.nextCursor);
         }
@@ -105,7 +106,9 @@ function ExploreContent() {
       const page = await listPublicReportsPage(PAGINATION.explorePageSize, nextCursor);
       setReports((prev) => {
         const seen = new Set(prev.map((r) => r.id));
-        return [...prev, ...page.reports.filter((r) => !seen.has(r.id))];
+        return [...prev, ...page.reports.filter((r) => !seen.has(r.id))].sort(
+          compareReportsByLatestListing
+        );
       });
       setHasMore(page.hasMore);
       setNextCursor(page.nextCursor);
@@ -137,7 +140,7 @@ function ExploreContent() {
         .join(" ")
         .toLowerCase();
       return haystack.includes(q);
-    });
+    }).sort(compareReportsByLatestListing);
   }, [categoryFilter, debouncedQuery, reports, statusFilter, typeFilter]);
 
   function openClaimModal(report: ItemReport) {

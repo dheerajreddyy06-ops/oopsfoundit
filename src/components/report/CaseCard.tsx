@@ -6,8 +6,9 @@
  * extracted attributes, location, date, and optional contextual action slot.
  */
 import React from "react";
-import { Calendar, CheckCircle2, Lock, MapPin, Tag } from "lucide-react";
+import { Calendar, CheckCircle2, Clock, Lock, MapPin, Tag } from "lucide-react";
 import type { ItemReport } from "@/types";
+import { formatListingTimestamp } from "@/utils/validation";
 
 interface CaseCardProps {
   report: ItemReport;
@@ -19,12 +20,15 @@ export const CaseCard = React.memo(function CaseCard({
   actionSlot,
 }: CaseCardProps) {
   const isLost = report.type === "lost";
-  const formattedDate = (() => {
+  const listedIso = report.createdAt || report.eventDate;
+  const formattedListedAt = formatListingTimestamp(report.createdAt, report.eventDate);
+  const formattedEventDate = (() => {
     try {
-      return new Date(report.eventDate).toLocaleDateString("en-US", {
+      return new Date(report.eventDate).toLocaleString("en-US", {
         month: "short",
         day: "numeric",
-        year: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
       });
     } catch {
       return report.eventDate;
@@ -138,9 +142,9 @@ export const CaseCard = React.memo(function CaseCard({
             </span>
           </div>
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 tabular-nums">
-              <Calendar className="h-3.5 w-3.5 text-[var(--ofi-stone)] shrink-0" aria-hidden="true" />
-              <time dateTime={report.eventDate}>{formattedDate}</time>
+            <span className="inline-flex items-center gap-1.5 tabular-nums font-medium text-[var(--ofi-ink)]">
+              <Clock className="h-3.5 w-3.5 text-[var(--ofi-primary-ink)] shrink-0" aria-hidden="true" />
+              <time dateTime={listedIso}>Listed {formattedListedAt}</time>
             </span>
             {report.type === "found" && (
               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--ofi-success-ink)]">
@@ -148,6 +152,13 @@ export const CaseCard = React.memo(function CaseCard({
                 <span>Clues sealed</span>
               </span>
             )}
+          </div>
+          <div className="flex items-center gap-1.5 text-[11px] text-[var(--ofi-stone)] tabular-nums">
+            <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span>
+              {isLost ? "Lost" : "Found"}:{" "}
+              <time dateTime={report.eventDate}>{formattedEventDate}</time>
+            </span>
           </div>
         </div>
 

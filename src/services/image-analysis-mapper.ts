@@ -27,6 +27,8 @@ export interface MappedImageAnalysis {
   attributes: ExtractedAttributes;
   detectedObjects: DetectedImageObject[];
   validationError?: ImageValidationErrorItem["error"];
+  fallbackReason?: string;
+  diagnosticCode?: string;
 }
 
 export function isPlaceholderValue(value: unknown): boolean {
@@ -145,12 +147,29 @@ function normalizeOther(raw: Record<string, unknown>, attrs: Record<string, unkn
 }
 
 const CATEGORY_KEYWORD_MAP: Array<{ pattern: RegExp; category: ItemCategory }> = [
-  { pattern: /\b(phone|smartphone|laptop|tablet|earbud|headphone|camera|charger|watch|electronic)\b/i, category: "Electronics" },
-  { pattern: /\b(wallet|purse|bag|backpack|rucksack|tote|satchel|luggage|pouch)\b/i, category: "Wallets & Bags" },
-  { pattern: /\b(key|keychain|fob|lanyard)\b/i, category: "Keys" },
-  { pattern: /\b(passport|id card|badge|license|card|document|notebook|book)\b/i, category: "Documents & IDs" },
-  { pattern: /\b(ring|necklace|bracelet|earring|sunglasses|glasses|jewelry|watch)\b/i, category: "Jewelry & Accessories" },
-  { pattern: /\b(shirt|t-shirt|hoodie|jacket|coat|trousers|pants|dress|sweater|cap|hat|shoe|sneaker|apparel|clothing)\b/i, category: "Clothing" },
+  {
+    pattern:
+      /\b(phones?|smartphones?|laptops?|tablets?|earbuds?|earphones?|airpods?|headphones?|headsets?|audio|speakers?|cameras?|chargers?|smartwatch(?:es)?|watches|electronics?)\b/i,
+    category: "Electronics",
+  },
+  {
+    pattern: /\b(wallets?|purses?|bags?|backpacks?|rucksacks?|totes?|satchels?|luggage|pouch(?:es)?)\b/i,
+    category: "Wallets & Bags",
+  },
+  { pattern: /\b(keys?|keychains?|fobs?|lanyards?)\b/i, category: "Keys" },
+  {
+    pattern: /\b(passports?|id cards?|badges?|licenses?|cards?|documents?|notebooks?|books?)\b/i,
+    category: "Documents & IDs",
+  },
+  {
+    pattern: /\b(rings?|necklaces?|bracelets?|earrings?|sunglasses|glasses|jewelry|watch)\b/i,
+    category: "Jewelry & Accessories",
+  },
+  {
+    pattern:
+      /\b(shirts?|t-shirts?|hoodies?|jackets?|coats?|trousers|pants|dresses?|sweaters?|caps?|hats?|shoes?|sneakers?|apparel|clothing)\b/i,
+    category: "Clothing",
+  },
 ];
 
 function inferCategoryFromObjects(objects: DetectedImageObject[]): ItemCategory {
@@ -357,9 +376,17 @@ export function deriveAnalysisFromDetectedObjects(
     summaryParts.join("; ").slice(0, FIELD_LIMITS.summary) ||
     "Visual attributes extracted by Gemini.";
 
-  const suggestedTitle = !isPlaceholderValue(primary.identified_name)
-    ? primary.identified_name.slice(0, FIELD_LIMITS.title)
-    : brandOrModel.slice(0, FIELD_LIMITS.title);
+  const rawPrimaryTitle = !isPlaceholderValue(primary.identified_name)
+    ? primary.identified_name
+    : brandOrModel;
+  const primaryBrand = brands[0]?.trim() || "";
+  const suggestedTitle = (
+    primaryBrand &&
+    rawPrimaryTitle &&
+    !rawPrimaryTitle.toLowerCase().includes(primaryBrand.toLowerCase())
+      ? `${primaryBrand} ${rawPrimaryTitle}`
+      : rawPrimaryTitle
+  ).slice(0, FIELD_LIMITS.title);
 
   const descriptionLines: string[] = [];
   if (summary && !isPlaceholderValue(summary)) descriptionLines.push(summary);

@@ -1,4 +1,4 @@
-import { envFloat, envInt } from "@/config/limits";
+import { cleanEnvValue, envFloat, envInt } from "@/config/limits";
 import type { ItemCategory } from "@/types";
 
 export const ITEM_CATEGORIES: readonly ItemCategory[] = [
@@ -72,8 +72,15 @@ export const SCORING_CONFIG = {
 } as const;
 
 export const DEFAULT_GEMINI_MODEL =
-  (typeof process !== "undefined" && process.env?.GEMINI_MODEL?.trim()) ||
-  "gemini-3.5-flash-lite";
+  cleanEnvValue(typeof process !== "undefined" ? process.env?.GEMINI_MODEL : undefined) ||
+  "gemini-2.5-flash-lite";
+
+export const GEMINI_FALLBACK_MODELS: readonly string[] = [
+  "gemini-2.5-flash-lite",
+  "gemini-flash-lite-latest",
+  "gemini-3.5-flash-lite",
+  "gemini-3.5-flash",
+] as const;
 
 export const MAX_UPLOAD_BYTES = envInt("MAX_UPLOAD_BYTES", 5 * 1024 * 1024); // 5 MB
 export const ALLOWED_IMAGE_MIMES = [

@@ -3,6 +3,23 @@
  * and cryptographic/verification constants (supports optional environment overrides).
  */
 
+/**
+ * Normalizes environment string values by trimming whitespace, stripping escaped
+ * or trailing newline control sequences, and unwrapping accidental outer quotes.
+ */
+export function cleanEnvValue(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  let cleaned = raw.replace(/\\r|\\n/g, "").trim();
+  if (
+    cleaned.length >= 2 &&
+    ((cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+      (cleaned.startsWith("'") && cleaned.endsWith("'")))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+  return cleaned || undefined;
+}
+
 export function envInt(key: string, fallback: number): number {
   const raw = typeof process !== "undefined" && process.env ? process.env[key] : undefined;
   if (!raw) return fallback;
@@ -103,13 +120,13 @@ export const SECURITY_LIMITS = {
 
 export const EXTERNAL_ENDPOINTS = {
   firebaseCertsUrl:
-    (typeof process !== "undefined" && process.env?.FIREBASE_AUTH_CERTS_URL?.trim()) ||
+    cleanEnvValue(typeof process !== "undefined" ? process.env?.FIREBASE_AUTH_CERTS_URL : undefined) ||
     "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com",
   firebaseIssuerPrefix:
-    (typeof process !== "undefined" && process.env?.FIREBASE_ISSUER_PREFIX?.trim()) ||
+    cleanEnvValue(typeof process !== "undefined" ? process.env?.FIREBASE_ISSUER_PREFIX : undefined) ||
     "https://securetoken.google.com/",
   firestoreBasePrefix:
-    (typeof process !== "undefined" && process.env?.FIRESTORE_BASE_PREFIX?.trim()) ||
+    cleanEnvValue(typeof process !== "undefined" ? process.env?.FIRESTORE_BASE_PREFIX : undefined) ||
     "https://firestore.googleapis.com/v1/projects/",
 } as const;
 

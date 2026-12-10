@@ -6,10 +6,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { GoogleGenAI } from "@google/genai";
-import { API_ENDPOINTS, SECURITY_LIMITS } from "@/config/limits";
+import { API_ENDPOINTS, cleanEnvValue, SECURITY_LIMITS } from "@/config/limits";
 import {
   ALLOWED_IMAGE_MIMES,
   DEFAULT_GEMINI_MODEL,
+  GEMINI_FALLBACK_MODELS,
   MAX_UPLOAD_BYTES,
   SCORING_CONFIG,
 } from "@/config/matching";
@@ -39,12 +40,109 @@ import {
 } from "@/utils/scoring";
 
 function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const apiKey = cleanEnvValue(process.env.GEMINI_API_KEY);
   if (!apiKey) return null;
-  if (process.env.GEMINI_USE_VERTEX === "true") {
+  if (cleanEnvValue(process.env.GEMINI_USE_VERTEX) === "true") {
     return new GoogleGenAI({ vertexai: true, apiKey });
   }
   return new GoogleGenAI({ apiKey });
+}
+
+function getModelCandidateChain(): string[] {
+  const configured =
+    cleanEnvValue(process.env.GEMINI_MODEL) || DEFAULT_GEMINI_MODEL;
+  return Array.from(new Set([configured, ...GEMINI_FALLBACK_MODELS]));
+}
+
+function classifyGeminiFallback(err: unknown): {
+  diagnosticCode: string;
+  fallbackReason: string;
+} {
+  const msg = err instanceof Error ? err.message : String(err || "");
+  const lower = msg.toLowerCase();
+  if (lower.includes("api key not valid") || lower.includes("api_key_invalid") || lower.includes("invalid api key")) {
+    return {
+      diagnosticCode: "API_KEY_INVALID",
+      fallbackReason: "Gemini API key was rejected — check GEMINI_API_KEY configuration in deployment settings.",
+    };
+  }
+  if (lower.includes("permission") || lower.includes("403") || lower.includes("forbidden")) {
+    return {
+      diagnosticCode: "PERMISSION_DENIED",
+      fallbackReason: "Gemini Vision permission was denied (403) — verify API enablement or billing.",
+    };
+  }
+  if (lower.includes("404") || lower.includes("not found") || lower.includes("not_found")) {
+    return {
+      diagnosticCode: "MODEL_NOT_FOUND",
+      fallbackReason: `Configured Gemini model (${DEFAULT_GEMINI_MODEL}) was not found on the endpoint.`,
+    };
+  }
+  if (lower.includes("503") || lower.includes("unavailable") || lower.includes("high demand") || lower.includes("overloaded")) {
+    return {
+      diagnosticCode: "HIGH_DEMAND_503",
+      fallbackReason: "Gemini AI models are currently experiencing temporary high demand (503). Please click Retry identification in a moment.",
+    };
+  }
+  if (lower.includes("429") || lower.includes("quota") || lower.includes("resource_exhausted") || lower.includes("rate limit")) {
+    return {
+      diagnosticCode: "QUOTA_EXCEEDED",
+      fallbackReason: "Gemini Vision quota or rate limit was temporarily reached. Try identifying again in a moment.",
+    };
+  }
+  if (lower.includes("timeout") || lower.includes("aborted") || lower.includes("fetch") || lower.includes("network") || lower.includes("stored image")) {
+    return {
+      diagnosticCode: "IMAGE_FETCH_OR_NETWORK_ERROR",
+      fallbackReason: "Could not reach the uploaded image or Gemini Vision timed out. Click Identify image to retry.",
+    };
+  }
+  if (lower.includes("unparseable") || lower.includes("invalid gemini") || lower.includes("invalid question") || lower.includes("invalid evaluation")) {
+    return {
+      diagnosticCode: "UNPARSEABLE_JSON",
+      fallbackReason: "Gemini returned an unexpected format. Click Identify image to retry or add details manually.",
+    };
+  }
+  return {
+    diagnosticCode: "GEMINI_UNAVAILABLE",
+    fallbackReason: "Automatic Gemini image analysis was temporarily unavailable — click Identify image to retry or add details manually.",
+  };
+}
+
+/**
+ * Executes a JSON-generating Gemini call across the prioritized model chain,
+ * failing over automatically on transient 503/429/404/unparseable responses
+ * without failing on fatal auth rejections unless all candidates fail.
+ */
+async function generateJsonWithFailover<T>(
+  ai: GoogleGenAI,
+  contents: Parameters<GoogleGenAI["models"]["generateContent"]>[0]["contents"],
+  validate?: (parsed: T) => boolean
+): Promise<{ parsed: T; modelUsed: string }> {
+  const models = getModelCandidateChain();
+  let lastError: unknown = new Error("No Gemini models configured.");
+
+  for (const model of models) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents,
+        config: { responseMimeType: "application/json" },
+      });
+      const parsed = parseGeminiJson<T>(response.text);
+      if (!parsed || (validate && !validate(parsed))) {
+        throw new Error("Gemini returned unparseable attribute JSON.");
+      }
+      return { parsed, modelUsed: model };
+    } catch (err) {
+      lastError = err;
+      const { diagnosticCode } = classifyGeminiFallback(err);
+      if (diagnosticCode === "API_KEY_INVALID" || diagnosticCode === "PERMISSION_DENIED") {
+        throw err;
+      }
+    }
+  }
+
+  throw lastError;
 }
 
 export function parseGeminiJson<T>(rawText: string | undefined): T | null {
@@ -146,6 +244,9 @@ export async function analyzeItemImage(
       suggestedTitle: "",
       suggestedDescription: "",
       detectedObjects: [],
+      diagnosticCode: "NOT_CONFIGURED",
+      fallbackReason:
+        "Gemini API key not configured yet — add visual attributes manually or set GEMINI_API_KEY in deployment settings.",
       attributes: {
         colors: [],
         material: "",
@@ -164,22 +265,15 @@ export async function analyzeItemImage(
       explicitMimeType
     );
 
-    const response = await ai.models.generateContent({
-      model: DEFAULT_GEMINI_MODEL,
-      contents: [
-        {
-          role: "user",
-          parts: [
-            { inlineData: { mimeType, data: base64Data } },
-            { text: buildImageAnalysisPrompt() },
-          ],
-        },
-      ],
-      config: { responseMimeType: "application/json" },
-    });
-
-    const parsed = parseGeminiJson<unknown>(response.text);
-    if (!parsed) throw new Error("Gemini returned unparseable attribute JSON.");
+    const { parsed } = await generateJsonWithFailover<unknown>(ai, [
+      {
+        role: "user",
+        parts: [
+          { inlineData: { mimeType, data: base64Data } },
+          { text: buildImageAnalysisPrompt() },
+        ],
+      },
+    ]);
 
     const normalized = normalizeDetectedObjects(parsed);
     if (normalized.validationError) {
@@ -189,6 +283,8 @@ export async function analyzeItemImage(
         suggestedDescription: "",
         detectedObjects: [],
         validationError: normalized.validationError,
+        diagnosticCode: normalized.validationError.code,
+        fallbackReason: normalized.validationError.message,
         attributes: {
           colors: [],
           material: "",
@@ -201,19 +297,28 @@ export async function analyzeItemImage(
     }
 
     return deriveAnalysisFromDetectedObjects(normalized.objects, "gemini-ai");
-  } catch {
+  } catch (err) {
+    const { diagnosticCode, fallbackReason } = classifyGeminiFallback(err);
+    console.warn(
+      JSON.stringify({
+        event: "gemini_image_analysis_fallback",
+        diagnosticCode,
+        model: DEFAULT_GEMINI_MODEL,
+      })
+    );
     return {
       suggestedCategory: "Other",
       suggestedTitle: "",
       suggestedDescription: "",
       detectedObjects: [],
+      diagnosticCode,
+      fallbackReason,
       attributes: {
         colors: [],
         material: "",
         brandOrModel: "",
         distinguishingMarks: [],
-        summary:
-          "Automatic Gemini image analysis was unavailable — please review or enter visual attributes manually.",
+        summary: fallbackReason,
         extractionMode: "deterministic-fallback",
       },
     };
@@ -244,21 +349,15 @@ export async function evaluateMatchWithGemini(
 
   try {
     const prompt = buildMatchEvaluationPrompt(lost, found, deterministicSubScores);
-    const response = await ai.models.generateContent({
-      model: DEFAULT_GEMINI_MODEL,
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: { responseMimeType: "application/json" },
-    });
-
-    const parsed = parseGeminiJson<{
+    const { parsed } = await generateJsonWithFailover<{
       visualScore?: number;
       descriptionScore?: number;
       explanation?: string;
-    }>(response.text);
-
-    if (!parsed || typeof parsed.explanation !== "string") {
-      throw new Error("Invalid Gemini match response.");
-    }
+    }>(
+      ai,
+      [{ role: "user", parts: [{ text: prompt }] }],
+      (candidate) => typeof candidate.explanation === "string"
+    );
 
     const clamp = (n: unknown, fallback: number) =>
       typeof n === "number" && !Number.isNaN(n)
@@ -276,7 +375,7 @@ export async function evaluateMatchWithGemini(
     return {
       confidenceScore: computeWeightedScore(refinedSubScores),
       subScores: refinedSubScores,
-      explanation: parsed.explanation.trim(),
+      explanation: (parsed.explanation || "").trim(),
       matchingMode: "gemini-ai",
     };
   } catch {
@@ -315,19 +414,16 @@ export async function generateVerificationQuestions(
 
   try {
     const prompt = buildQuestionGenerationPrompt(clues, itemTitle, category);
-    const response = await ai.models.generateContent({
-      model: DEFAULT_GEMINI_MODEL,
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: { responseMimeType: "application/json" },
-    });
-
-    const parsed = parseGeminiJson<{ questions?: string[] }>(response.text);
-    if (!parsed || !Array.isArray(parsed.questions) || parsed.questions.length === 0) {
-      throw new Error("Invalid question generation output.");
-    }
+    const { parsed } = await generateJsonWithFailover<{ questions?: string[] }>(
+      ai,
+      [{ role: "user", parts: [{ text: prompt }] }],
+      (candidate) => Array.isArray(candidate.questions) && candidate.questions.length > 0
+    );
 
     return {
-      questions: parsed.questions.map((q) => String(q).trim()).slice(0, clues.length),
+      questions: (parsed.questions || [])
+        .map((q) => String(q).trim())
+        .slice(0, clues.length),
       mode: "gemini-ai",
     };
   } catch {
@@ -347,21 +443,15 @@ export async function evaluateVerificationAnswers(
 
   try {
     const prompt = buildAnswerEvaluationPrompt(clues, questions, answers);
-    const response = await ai.models.generateContent({
-      model: DEFAULT_GEMINI_MODEL,
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: { responseMimeType: "application/json" },
-    });
-
-    const parsed = parseGeminiJson<{
+    const { parsed } = await generateJsonWithFailover<{
       score?: number;
       verdict?: "likely_owner" | "uncertain" | "unlikely";
       summary?: string;
-    }>(response.text);
-
-    if (!parsed || typeof parsed.summary !== "string") {
-      throw new Error("Invalid evaluation JSON.");
-    }
+    }>(
+      ai,
+      [{ role: "user", parts: [{ text: prompt }] }],
+      (candidate) => typeof candidate.summary === "string"
+    );
 
     const score =
       typeof parsed.score === "number" && !Number.isNaN(parsed.score)
@@ -381,7 +471,7 @@ export async function evaluateVerificationAnswers(
     return {
       score,
       verdict,
-      summary: parsed.summary.trim(),
+      summary: (parsed.summary || "").trim(),
       mode: "gemini-ai",
     };
   } catch {
