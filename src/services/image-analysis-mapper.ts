@@ -224,6 +224,18 @@ function adaptLegacyObjectResponse(raw: Record<string, unknown>): DetectedImageO
   };
 }
 
+function normalizeObject(record: Record<string, unknown>): DetectedImageObject {
+  const attrs = record.attributes && typeof record.attributes === "object"
+    ? record.attributes as Record<string, unknown>
+    : {};
+  switch (String(record.object_type || "Other").trim()) {
+    case "Phone": return normalizePhone(record, attrs);
+    case "Apparel": return normalizeApparel(record, attrs);
+    case "Logo": return normalizeLogo(record, attrs);
+    default: return normalizeOther(record, attrs);
+  }
+}
+
 export function normalizeDetectedObjects(raw: unknown): {
   objects: DetectedImageObject[];
   validationError?: ImageValidationErrorItem["error"];
@@ -265,18 +277,7 @@ export function normalizeDetectedObjects(raw: unknown): {
       continue;
     }
 
-    const attrs =
-      record.attributes && typeof record.attributes === "object"
-        ? (record.attributes as Record<string, unknown>)
-        : {};
-    const typeRaw = String(record.object_type || "Other").trim();
-
-    let normalized: DetectedImageObject;
-    if (typeRaw === "Phone") normalized = normalizePhone(record, attrs);
-    else if (typeRaw === "Apparel") normalized = normalizeApparel(record, attrs);
-    else if (typeRaw === "Logo") normalized = normalizeLogo(record, attrs);
-    else normalized = normalizeOther(record, attrs);
-
+    const normalized = normalizeObject(record);
     const dedupeKey = `${normalized.object_type}::${normalized.identified_name.toLowerCase()}`;
     if (!isPlaceholderValue(normalized.identified_name) && seen.has(dedupeKey)) {
       continue;
@@ -287,6 +288,61 @@ export function normalizeDetectedObjects(raw: unknown): {
   }
 
   return { objects };
+}
+
+function addKnown(values: Set<string>, value: string, prefix = "", suffix = ""): void {
+  if (!isPlaceholderValue(value)) values.add(prefix + value + suffix);
+}
+
+function collectAttributes(objects: DetectedImageObject[]) {
+  const colorSet = new Set<string>();
+  const markSet = new Set<string>();
+  const brands = new Set<string>();
+  const materials = new Set<string>();
+  const summaryParts: string[] = [];
+
+  for (const obj of objects) {
+    if (obj.object_type === "Phone") {
+      addKnown(brands, obj.attributes.brand);
+      addKnown(brands, obj.attributes.model);
+      addKnown(markSet, obj.attributes.rear_camera, "Rear camera: ");
+      addKnown(markSet, obj.attributes.operating_system, "OS: ");
+      const phoneLabel = !isPlaceholderValue(obj.identified_name)
+        ? obj.identified_name
+        : "Mobile phone";
+      summaryParts.push(`Phone: ${phoneLabel}`);
+    } else if (obj.object_type === "Apparel") {
+      obj.attributes.primary_colors.forEach((c) => addKnown(colorSet, c));
+      addKnown(brands, obj.attributes.brand);
+      addKnown(materials, obj.attributes.material);
+      addKnown(markSet, obj.attributes.visible_logo);
+      addKnown(markSet, obj.attributes.pattern, "Pattern: ");
+      addKnown(markSet, obj.attributes.style_details);
+      const itemLabel = !isPlaceholderValue(obj.identified_name)
+        ? obj.identified_name
+        : !isPlaceholderValue(obj.attributes.type)
+          ? obj.attributes.type
+          : "Apparel item";
+      summaryParts.push(`Apparel: ${itemLabel}`);
+    } else if (obj.object_type === "Logo") {
+      obj.attributes.dominant_colors.forEach((c) => addKnown(colorSet, c));
+      addKnown(brands, obj.attributes.brand_name);
+      addKnown(markSet, obj.attributes.visual_description);
+      addKnown(markSet, obj.attributes.text, "Visible text: \"", "\"");
+      const logoLabel = !isPlaceholderValue(obj.identified_name) ? obj.identified_name : "Logo marking";
+      summaryParts.push(`Logo: ${logoLabel}`);
+    } else {
+      obj.attributes.primary_colors.forEach((c) => addKnown(colorSet, c));
+      addKnown(materials, obj.attributes.material);
+      addKnown(markSet, obj.attributes.visible_text, "Marking: ");
+      const desc = !isPlaceholderValue(obj.attributes.description)
+        ? obj.attributes.description
+        : obj.identified_name;
+      if (!isPlaceholderValue(desc)) summaryParts.push(desc);
+    }
+  }
+
+  return { colorSet, markSet, brands, materials, summaryParts };
 }
 
 export function deriveAnalysisFromDetectedObjects(
@@ -311,65 +367,10 @@ export function deriveAnalysisFromDetectedObjects(
   }
 
   const primary = objects.find((obj) => obj.object_type !== "Logo") || objects[0];
-  const colorSet = new Set<string>();
-  const markSet = new Set<string>();
-  const brands: string[] = [];
-  const materials: string[] = [];
-  const summaryParts: string[] = [];
+  const { colorSet, markSet, brands, materials, summaryParts } = collectAttributes(objects);
 
-  for (const obj of objects) {
-    if (obj.object_type === "Phone") {
-      if (!isPlaceholderValue(obj.attributes.brand)) brands.push(obj.attributes.brand);
-      if (!isPlaceholderValue(obj.attributes.model)) brands.push(obj.attributes.model);
-      if (!isPlaceholderValue(obj.attributes.rear_camera)) {
-        markSet.add(`Rear camera: ${obj.attributes.rear_camera}`);
-      }
-      if (!isPlaceholderValue(obj.attributes.operating_system)) {
-        markSet.add(`OS: ${obj.attributes.operating_system}`);
-      }
-      const phoneLabel = !isPlaceholderValue(obj.identified_name)
-        ? obj.identified_name
-        : "Mobile phone";
-      summaryParts.push(`Phone: ${phoneLabel}`);
-    } else if (obj.object_type === "Apparel") {
-      obj.attributes.primary_colors.forEach((c) => !isPlaceholderValue(c) && colorSet.add(c));
-      if (!isPlaceholderValue(obj.attributes.brand)) brands.push(obj.attributes.brand);
-      if (!isPlaceholderValue(obj.attributes.material)) materials.push(obj.attributes.material);
-      if (!isPlaceholderValue(obj.attributes.visible_logo)) markSet.add(obj.attributes.visible_logo);
-      if (!isPlaceholderValue(obj.attributes.pattern)) markSet.add(`Pattern: ${obj.attributes.pattern}`);
-      if (!isPlaceholderValue(obj.attributes.style_details)) markSet.add(obj.attributes.style_details);
-      const itemLabel = !isPlaceholderValue(obj.identified_name)
-        ? obj.identified_name
-        : !isPlaceholderValue(obj.attributes.type)
-          ? obj.attributes.type
-          : "Apparel item";
-      summaryParts.push(`Apparel: ${itemLabel}`);
-    } else if (obj.object_type === "Logo") {
-      obj.attributes.dominant_colors.forEach((c) => !isPlaceholderValue(c) && colorSet.add(c));
-      if (!isPlaceholderValue(obj.attributes.brand_name)) brands.push(obj.attributes.brand_name);
-      if (!isPlaceholderValue(obj.attributes.visual_description)) {
-        markSet.add(obj.attributes.visual_description);
-      }
-      if (!isPlaceholderValue(obj.attributes.text)) {
-        markSet.add(`Visible text: "${obj.attributes.text}"`);
-      }
-      const logoLabel = !isPlaceholderValue(obj.identified_name) ? obj.identified_name : "Logo marking";
-      summaryParts.push(`Logo: ${logoLabel}`);
-    } else {
-      obj.attributes.primary_colors.forEach((c) => !isPlaceholderValue(c) && colorSet.add(c));
-      if (!isPlaceholderValue(obj.attributes.material)) materials.push(obj.attributes.material);
-      if (!isPlaceholderValue(obj.attributes.visible_text)) {
-        markSet.add(`Marking: ${obj.attributes.visible_text}`);
-      }
-      const desc = !isPlaceholderValue(obj.attributes.description)
-        ? obj.attributes.description
-        : obj.identified_name;
-      if (!isPlaceholderValue(desc)) summaryParts.push(desc);
-    }
-  }
-
-  const brandOrModel = Array.from(new Set(brands)).join(" · ").slice(0, FIELD_LIMITS.brandOrModel);
-  const material = Array.from(new Set(materials)).join(", ").slice(0, FIELD_LIMITS.material);
+  const brandOrModel = Array.from(brands).join(" · ").slice(0, FIELD_LIMITS.brandOrModel);
+  const material = Array.from(materials).join(", ").slice(0, FIELD_LIMITS.material);
   const colors = Array.from(colorSet).slice(0, FIELD_LIMITS.geminiMaxColors);
   const distinguishingMarks = Array.from(markSet).slice(0, FIELD_LIMITS.geminiMaxMarks);
   const summary =
@@ -379,7 +380,7 @@ export function deriveAnalysisFromDetectedObjects(
   const rawPrimaryTitle = !isPlaceholderValue(primary.identified_name)
     ? primary.identified_name
     : brandOrModel;
-  const primaryBrand = brands[0]?.trim() || "";
+  const primaryBrand = brands.values().next().value?.trim() || "";
   const suggestedTitle = (
     primaryBrand &&
     rawPrimaryTitle &&

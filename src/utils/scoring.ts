@@ -43,58 +43,56 @@ export function tokenize(text: string): string[] {
     .filter((token) => token.length >= SCORING_CONFIG.minTokenLength && !STOP_WORDS.has(token));
 }
 
+function hasSubstringMatch(token: string, candidates: Set<string>): boolean {
+  const minLength = SCORING_CONFIG.substringMatchMinLength;
+  for (const candidate of candidates) {
+    if ((token.length >= minLength && candidate.includes(token)) ||
+        (candidate.length >= minLength && token.includes(candidate))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Computes token similarity blending Jaccard overlap and partial substring hits
  * so short queries (e.g., "Sony Headphones") still score fairly against detailed titles.
  */
 export function computeTokenSimilarity(aText: string, bText: string): number {
-  const aTokens = Array.from(new Set(tokenize(aText)));
-  const bTokens = Array.from(new Set(tokenize(bText)));
-  if (aTokens.length === 0 || bTokens.length === 0) return 0;
+  const aTokens = new Set(tokenize(aText));
+  const bTokens = new Set(tokenize(bText));
+  if (!aTokens.size || !bTokens.size) return 0;
 
   let overlap = 0;
-  for (const tokenA of aTokens) {
-    if (
-      bTokens.some(
-        (tokenB) =>
-          tokenB === tokenA ||
-          (tokenA.length >= SCORING_CONFIG.substringMatchMinLength && tokenB.includes(tokenA)) ||
-          (tokenB.length >= SCORING_CONFIG.substringMatchMinLength && tokenA.includes(tokenB))
-      )
-    ) {
+  let exactOverlap = 0;
+  for (const token of aTokens) {
+    if (bTokens.has(token)) {
+      exactOverlap += 1;
+      overlap += 1;
+    } else if (hasSubstringMatch(token, bTokens)) {
       overlap += 1;
     }
   }
 
-  const unionCount = new Set([...aTokens, ...bTokens]).size;
-  const jaccard = unionCount > 0 ? overlap / unionCount : 0;
-  const containment = overlap / Math.min(aTokens.length, bTokens.length);
+  // Only exact duplicates reduce the union, even when substring matches count toward overlap.
+  const jaccard = overlap / (aTokens.size + bTokens.size - exactOverlap);
+  const containment = overlap / Math.min(aTokens.size, bTokens.size);
   const blended =
     SCORING_CONFIG.tokenSimilarityJaccardWeight * jaccard +
     SCORING_CONFIG.tokenSimilarityContainmentWeight * containment;
   return Math.min(1, Number(blended.toFixed(3)));
 }
 
-export function computeVisualScore(lost: ItemReport, found: ItemReport): number {
-  const lostVisual = [
-    ...lost.extractedAttributes.colors,
-    lost.extractedAttributes.material,
-    lost.extractedAttributes.brandOrModel,
-    ...lost.extractedAttributes.distinguishingMarks,
-    lost.extractedAttributes.summary,
-  ]
+function visualText({ extractedAttributes }: ItemReport): string {
+  const { colors, material, brandOrModel, distinguishingMarks, summary } = extractedAttributes;
+  return [...colors, material, brandOrModel, ...distinguishingMarks, summary]
     .filter(Boolean)
     .join(" ");
+}
 
-  const foundVisual = [
-    ...found.extractedAttributes.colors,
-    found.extractedAttributes.material,
-    found.extractedAttributes.brandOrModel,
-    ...found.extractedAttributes.distinguishingMarks,
-    found.extractedAttributes.summary,
-  ]
-    .filter(Boolean)
-    .join(" ");
+export function computeVisualScore(lost: ItemReport, found: ItemReport): number {
+  const lostVisual = visualText(lost);
+  const foundVisual = visualText(found);
 
   if (!lostVisual.trim() || !foundVisual.trim()) {
     return (
