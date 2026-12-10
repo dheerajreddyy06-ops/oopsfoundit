@@ -30,18 +30,18 @@ export const CaseCard = React.memo(function CaseCard({
     report.status === "recovered"
       ? {
           label: "Returned",
-          cls: "border border-emerald-400/30 bg-emerald-500/15 text-emerald-300",
+          cls: "bg-[#E6F0EA] text-[#1B4332]",
           icon: CheckCircle2,
         }
       : report.status === "matched"
         ? {
             label: "Potential match",
-            cls: "border border-amber-400/30 bg-amber-500/15 text-amber-200",
+            cls: "bg-[#FDF3D7] text-[#6B4700]",
             icon: null,
           }
         : {
             label: "Active",
-            cls: "border border-white/15 bg-white/10 text-[#D4D4DC]",
+            cls: "bg-[#EDE7DC] text-[#5C5850]",
             icon: null,
           };
 
@@ -56,8 +56,8 @@ export const CaseCard = React.memo(function CaseCard({
     .slice(0, 4);
 
   return (
-    <article className="glass-panel h-full rounded-[14px] overflow-hidden transition-colors hover:border-white/30 flex flex-col">
-      <div className="relative h-44 bg-[#0D0D11] border-b border-white/10 flex items-center justify-center overflow-hidden">
+    <article className="h-full rounded-[10px] border border-[#E4DFD3] bg-white overflow-hidden transition-colors hover:border-[#78736A]/50 flex flex-col">
+      <div className="relative h-44 bg-[#F5F1E8] border-b border-[#E4DFD3] flex items-center justify-center overflow-hidden">
         {report.imageUrl ? (
           <img
             src={report.imageUrl}
@@ -67,7 +67,7 @@ export const CaseCard = React.memo(function CaseCard({
             className="h-full w-full object-cover"
           />
         ) : (
-          <div className="text-center px-4 text-[#B8B8BE]">
+          <div className="text-center px-4 text-[#5C5850]">
             <Tag className="h-6 w-6 mx-auto mb-1 opacity-70" aria-hidden="true" />
             <span className="text-[11px] font-mono uppercase tracking-wider">
               No photo provided
@@ -79,8 +79,8 @@ export const CaseCard = React.memo(function CaseCard({
           <span
             className={`px-2.5 py-1 rounded-full text-[11px] font-medium ${
               isLost
-                ? "border border-rose-400/30 bg-rose-500/15 text-rose-200"
-                : "border border-emerald-400/30 bg-emerald-500/15 text-emerald-300"
+                ? "bg-[#FAE8E4] text-[#7A281C]"
+                : "bg-[#E6EFEA] text-[#1E332A]"
             }`}
           >
             {isLost ? "Lost" : "Found"}
@@ -93,20 +93,20 @@ export const CaseCard = React.memo(function CaseCard({
           </span>
         </div>
 
-        <span className="absolute top-3 right-3 rounded-[4px] bg-[#0D0D11]/90 border border-white/15 px-2 py-0.5 text-[11px] font-mono text-[#D4D4DC] tabular-nums">
+        <span className="absolute top-3 right-3 rounded-[4px] bg-white/95 border border-[#E4DFD3] px-2 py-0.5 text-[11px] font-mono text-[#5C5850] tabular-nums">
           {report.caseNumber || `REF-${report.id.slice(0, 4).toUpperCase()}`}
         </span>
       </div>
 
       <div className="p-4 flex-1 flex flex-col gap-3">
         <div>
-          <span className="text-[11px] font-mono font-medium uppercase tracking-wider text-[#C9BEFF]">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-[#7D3926]">
             {report.category}
           </span>
-          <h3 className="text-lg font-semibold text-[#F2F2F5] leading-snug mt-0.5 tracking-tight">
+          <h3 className="font-serif text-xl font-medium text-[#1F1E1B] leading-snug mt-0.5">
             {report.title}
           </h3>
-          <p className="text-sm text-[#B8B8BE] line-clamp-2 mt-1 leading-relaxed">
+          <p className="text-sm text-[#5C5850] line-clamp-2 mt-1 leading-relaxed">
             {report.description}
           </p>
         </div>
@@ -116,7 +116,7 @@ export const CaseCard = React.memo(function CaseCard({
             {chips.map((chip, idx) => (
               <span
                 key={`${chip}-${idx}`}
-                className="rounded-[4px] bg-white/5 border border-white/15 px-2 py-0.5 text-xs font-medium text-[#ECECF0]"
+                className="rounded-[4px] bg-[#F5F1E8] border border-[#E4DFD3] px-2 py-0.5 text-xs font-medium text-[#1F1E1B]"
               >
                 {chip}
               </span>
@@ -124,9 +124,9 @@ export const CaseCard = React.memo(function CaseCard({
           </div>
         )}
 
-        <div className="mt-auto pt-3 border-t border-white/10 space-y-1.5 text-xs text-[#B8B8BE]">
+        <div className="mt-auto pt-3 border-t border-[#E4DFD3] space-y-1.5 text-xs text-[#5C5850]">
           <div className="flex items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5 text-[#B8B8BE] shrink-0" aria-hidden="true" />
+            <MapPin className="h-3.5 w-3.5 text-[#5C5850] shrink-0" aria-hidden="true" />
             <span className="truncate">
               {report.locationArea}
               {report.locationLandmark ? ` · ${report.locationLandmark}` : ""}
@@ -134,11 +134,11 @@ export const CaseCard = React.memo(function CaseCard({
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 tabular-nums">
-              <Calendar className="h-3.5 w-3.5 text-[#B8B8BE] shrink-0" aria-hidden="true" />
+              <Calendar className="h-3.5 w-3.5 text-[#5C5850] shrink-0" aria-hidden="true" />
               <time dateTime={report.eventDate}>{formattedDate}</time>
             </span>
             {report.type === "found" && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#36D67E]">
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#2D6A4F]">
                 <Lock className="h-3 w-3" aria-hidden="true" />
                 <span>Clues sealed</span>
               </span>

@@ -35,8 +35,8 @@ export function ConfidenceMeter({
         <span
           className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium tabular-nums ${
             isHigh
-              ? "border border-emerald-400/30 bg-emerald-500/15 text-emerald-300"
-              : "border border-amber-400/30 bg-amber-500/15 text-amber-200"
+              ? "bg-[#E6F0EA] text-[#1B4332]"
+              : "bg-[#FDF3D7] text-[#6B4700]"
           }`}
         >
           {isHigh ? (
@@ -52,8 +52,8 @@ export function ConfidenceMeter({
         <span
           className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${
             matchingMode === "gemini-ai"
-              ? "border border-[#C9BEFF]/30 bg-[#C9BEFF]/15 text-[#E0D9FF]"
-              : "border border-white/15 bg-white/10 text-[#D4D4DC]"
+              ? "bg-[#2D4A3E] text-white"
+              : "bg-[#EDE7DC] text-[#5C5850]"
           }`}
         >
           {matchingMode === "gemini-ai" ? (
@@ -71,13 +71,13 @@ export function ConfidenceMeter({
       </div>
 
       {explanation && (
-        <div className="rounded-[8px] bg-white/5 border border-white/15 p-3.5 text-sm text-[#ECECF0] leading-relaxed">
+        <div className="rounded-[8px] bg-[#F5F1E8] border border-[#E4DFD3] p-3.5 text-sm text-[#1F1E1B] leading-relaxed">
           <p>{explanation}</p>
         </div>
       )}
 
-      <details className="rounded-[8px] border border-white/15 bg-[#0D0D11]/80 px-3.5 py-2.5 text-xs">
-        <summary className="cursor-pointer font-medium text-[#B8B8BE] hover:text-[#F2F2F5] flex items-center justify-between list-none">
+      <details className="rounded-[8px] border border-[#E4DFD3] bg-[#FAF8F4] px-3.5 py-2.5 text-xs">
+        <summary className="cursor-pointer font-medium text-[#5C5850] hover:text-[#1F1E1B] flex items-center justify-between list-none">
           <span>See why AI scored this {pct}%</span>
           <ChevronDown className="h-4 w-4" />
         </summary>
@@ -87,22 +87,22 @@ export function ConfidenceMeter({
             return (
               <div
                 key={f.label}
-                className="rounded-[6px] bg-[#17171B] border border-white/15 p-2.5"
+                className="rounded-[6px] bg-white border border-[#E4DFD3] p-2.5"
               >
-                <div className="flex items-center justify-between text-[11px] font-medium text-[#B8B8BE] mb-1.5">
+                <div className="flex items-center justify-between text-[11px] font-medium text-[#5C5850] mb-1.5">
                   <span>{f.label}</span>
-                  <span className="font-mono font-medium text-[#F2F2F5] tabular-nums">
+                  <span className="font-mono font-medium text-[#1F1E1B] tabular-nums">
                     {factorPct}%
                   </span>
                 </div>
-                <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                <div className="h-1.5 w-full rounded-full bg-[#EDE7DC] overflow-hidden">
                   <div
                     className={`h-full rounded-full ${
                       factorPct >= 70
-                        ? "bg-[#36D67E]"
+                        ? "bg-[#2D6A4F]"
                         : factorPct >= 40
-                          ? "bg-amber-400"
-                          : "bg-white/40"
+                          ? "bg-[#9A6700]"
+                          : "bg-[#78736A]"
                     }`}
                     style={{ width: `${factorPct}%` }}
                   />

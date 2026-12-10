@@ -145,11 +145,11 @@ export function ImageUploadExtractor({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[13px] font-medium text-[#ECECF0]">
+        <span className="text-[13px] font-medium text-[#1F1E1B]">
           Photograph (optional)
         </span>
         {analyzing && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-200">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FDF3D7] px-2.5 py-0.5 text-[11px] font-medium text-[#6B4700]">
             <Loader2 className="h-3 w-3 animate-spin" />
             <span>Reading photo...</span>
           </span>
@@ -170,25 +170,25 @@ export function ImageUploadExtractor({
             const file = e.dataTransfer.files?.[0];
             if (file) void processFile(file);
           }}
-          className={`cursor-pointer rounded-[10px] border border-dashed p-6 flex flex-col items-center justify-center text-center gap-1.5 transition-colors ${
+          className={`cursor-pointer rounded-[8px] border border-dashed p-6 flex flex-col items-center justify-center text-center gap-1.5 transition-colors ${
             isDragging
-              ? "border-[#36D67E] bg-emerald-500/10"
-              : "border-white/25 bg-[#0D0D11]/80 hover:bg-white/5 hover:border-white/40"
+              ? "border-[#2D4A3E] bg-[#E6EFEA]/70"
+              : "border-[#78736A] bg-[#F5F1E8] hover:bg-[#EDE7DC]"
           }`}
         >
           {uploading ? (
-            <Loader2 className="h-6 w-6 text-[#36D67E] animate-spin" />
+            <Loader2 className="h-6 w-6 text-[#2D4A3E] animate-spin" />
           ) : (
-            <Camera className="h-6 w-6 text-[#C9BEFF]" />
+            <Camera className="h-6 w-6 text-[#2D4A3E]" />
           )}
-          <span className="text-[13px] font-medium text-[#F2F2F5]">
+          <span className="text-[13px] font-medium text-[#1F1E1B]">
             {uploading
               ? "Uploading photograph..."
               : isDragging
                 ? "Drop image to upload"
                 : "Drop an image here, or browse files"}
           </span>
-          <span className="text-xs text-[#B8B8BE]">
+          <span className="text-xs text-[#5C5850]">
             JPG, PNG, or WebP up to 5 MB — helps visual matching.
           </span>
           <input
@@ -201,7 +201,7 @@ export function ImageUploadExtractor({
           />
         </label>
       ) : (
-        <div className="relative rounded-[10px] overflow-hidden border border-white/15 bg-[#0D0D11]">
+        <div className="relative rounded-[10px] overflow-hidden border border-[#E4DFD3] bg-[#F5F1E8]">
           <img
             src={imageUrl}
             alt="Uploaded item preview"
@@ -211,7 +211,7 @@ export function ImageUploadExtractor({
             type="button"
             onClick={handleRemoveImage}
             aria-label="Remove uploaded image"
-            className="absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-[#050507]/85 border border-white/20 text-white hover:bg-rose-600 transition-colors cursor-pointer"
+            className="absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-[#1F1E1B]/80 text-white hover:bg-[#A63D2D] transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -221,7 +221,7 @@ export function ImageUploadExtractor({
       {error && (
         <div
           role="alert"
-          className="rounded-[6px] bg-rose-950/60 border border-rose-400/35 px-3 py-2 text-xs text-rose-200 flex items-center justify-between gap-2"
+          className="rounded-[6px] bg-[#FAE8E4] border border-[#A63D2D]/30 px-3 py-2 text-xs text-[#7A281C] flex items-center justify-between gap-2"
         >
           <span>{error}</span>
           {lastFileRef.current && (
@@ -230,7 +230,7 @@ export function ImageUploadExtractor({
               onClick={() =>
                 lastFileRef.current && void processFile(lastFileRef.current)
               }
-              className="inline-flex items-center gap-1 rounded-[4px] bg-white/10 border border-white/20 px-2.5 py-1 text-[11px] font-medium text-rose-100 hover:bg-white/20 cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 rounded-[4px] bg-white border border-[#E4DFD3] px-2.5 py-1 text-[11px] font-medium text-[#7A281C] hover:bg-[#FAF8F4] cursor-pointer shrink-0"
             >
               <RotateCcw className="h-3 w-3" />
               <span>Retry upload</span>
@@ -243,22 +243,22 @@ export function ImageUploadExtractor({
         <p
           role="status"
           aria-live="polite"
-          className="rounded-[6px] bg-emerald-950/50 border border-emerald-400/30 px-3 py-2 text-xs text-emerald-200 flex items-center gap-2"
+          className="rounded-[6px] bg-[#E6EFEA]/70 border border-[#E4DFD3] px-3 py-2 text-xs text-[#1E332A] flex items-center gap-2"
         >
-          <Sparkles className="h-3.5 w-3.5 text-[#36D67E] shrink-0" aria-hidden="true" />
+          <Sparkles className="h-3.5 w-3.5 text-[#2D4A3E] shrink-0" aria-hidden="true" />
           <span>{statusMessage}</span>
         </p>
       )}
 
       {detectedChips.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-medium text-[#B8B8BE] mr-1">
+          <span className="text-[11px] font-medium text-[#5C5850] mr-1">
             Visual notes:
           </span>
           {detectedChips.map((chip, idx) => (
             <span
               key={`${chip}-${idx}`}
-              className="rounded-[4px] bg-white/5 border border-white/15 px-2 py-0.5 text-xs font-medium text-[#ECECF0]"
+              className="rounded-[4px] bg-[#F5F1E8] border border-[#E4DFD3] px-2 py-0.5 text-xs font-medium text-[#1F1E1B]"
             >
               {chip}
             </span>
@@ -266,8 +266,8 @@ export function ImageUploadExtractor({
         </div>
       )}
 
-      <details className="rounded-[8px] border border-white/15 bg-[#0D0D11]/80 px-3.5 py-2.5 text-xs">
-        <summary className="cursor-pointer font-medium text-[#B8B8BE] hover:text-[#F2F2F5] flex items-center justify-between list-none">
+      <details className="rounded-[6px] border border-[#E4DFD3] bg-[#FAF8F4] px-3.5 py-2.5 text-xs">
+        <summary className="cursor-pointer font-medium text-[#5C5850] hover:text-[#1F1E1B] flex items-center justify-between list-none">
           <span>Edit AI-detected details (optional)</span>
           <ChevronDown className="h-4 w-4" />
         </summary>
@@ -277,7 +277,7 @@ export function ImageUploadExtractor({
             <div>
               <label
                 htmlFor="attr-colors"
-                className="block text-xs font-medium text-[#B8B8BE] mb-1"
+                className="block text-xs font-medium text-[#5C5850] mb-1"
               >
                 Colors
               </label>
@@ -305,14 +305,14 @@ export function ImageUploadExtractor({
                   setColorsInput(normalized);
                 }}
                 placeholder="e.g., Black, Silver"
-                className="glass-input min-h-[44px] w-full rounded-[6px] px-3 py-2 text-sm"
+                className="min-h-[44px] w-full rounded-[6px] border border-[#E4DFD3] bg-white px-3 py-2 text-sm text-[#1F1E1B] placeholder:text-[#78736A] focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
               />
             </div>
 
             <div>
               <label
                 htmlFor="attr-brand"
-                className="block text-xs font-medium text-[#B8B8BE] mb-1"
+                className="block text-xs font-medium text-[#5C5850] mb-1"
               >
                 Brand / model
               </label>
@@ -328,14 +328,14 @@ export function ImageUploadExtractor({
                   })
                 }
                 placeholder="e.g., Sony WH-1000XM5"
-                className="glass-input min-h-[44px] w-full rounded-[6px] px-3 py-2 text-sm"
+                className="min-h-[44px] w-full rounded-[6px] border border-[#E4DFD3] bg-white px-3 py-2 text-sm text-[#1F1E1B] placeholder:text-[#78736A] focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
               />
             </div>
 
             <div>
               <label
                 htmlFor="attr-material"
-                className="block text-xs font-medium text-[#B8B8BE] mb-1"
+                className="block text-xs font-medium text-[#5C5850] mb-1"
               >
                 Material
               </label>
@@ -351,7 +351,7 @@ export function ImageUploadExtractor({
                   })
                 }
                 placeholder="e.g., Leather, Canvas"
-                className="glass-input min-h-[44px] w-full rounded-[6px] px-3 py-2 text-sm"
+                className="min-h-[44px] w-full rounded-[6px] border border-[#E4DFD3] bg-white px-3 py-2 text-sm text-[#1F1E1B] placeholder:text-[#78736A] focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
               />
             </div>
           </div>
@@ -359,7 +359,7 @@ export function ImageUploadExtractor({
           <div>
             <label
               htmlFor="attr-new-mark"
-              className="block text-xs font-medium text-[#B8B8BE] mb-1"
+              className="block text-xs font-medium text-[#5C5850] mb-1"
             >
               Visible marks or stickers
             </label>
@@ -367,13 +367,13 @@ export function ImageUploadExtractor({
               {attributes.distinguishingMarks.map((mark, idx) => (
                 <span
                   key={`${mark}-${idx}`}
-                  className="inline-flex items-center gap-1 rounded-[4px] bg-white/5 border border-white/15 px-2.5 py-1 text-xs font-medium text-[#ECECF0]"
+                  className="inline-flex items-center gap-1 rounded-[4px] bg-white border border-[#E4DFD3] px-2.5 py-1 text-xs font-medium text-[#1F1E1B]"
                 >
                   <span>{mark}</span>
                   <button
                     type="button"
                     onClick={() => removeMark(idx)}
-                    className="text-[#B8B8BE] hover:text-rose-300 cursor-pointer"
+                    className="text-[#5C5850] hover:text-[#A63D2D] cursor-pointer"
                     aria-label={`Remove ${mark}`}
                   >
                     <X className="h-3 w-3" />
@@ -395,12 +395,12 @@ export function ImageUploadExtractor({
                   }
                 }}
                 placeholder="Add visible mark (e.g., Scuff on corner)"
-                className="glass-input min-h-[44px] flex-1 rounded-[6px] px-3 py-2 text-sm"
+                className="min-h-[44px] flex-1 rounded-[6px] border border-[#E4DFD3] bg-white px-3 py-2 text-sm text-[#1F1E1B] placeholder:text-[#78736A] focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
               />
               <button
                 type="button"
                 onClick={addMark}
-                className="min-h-[44px] rounded-[6px] border border-white/20 bg-white/5 px-4 text-xs font-medium text-[#ECECF0] hover:bg-white/10 cursor-pointer"
+                className="min-h-[44px] rounded-[6px] border border-[#E4DFD3] bg-white px-4 text-xs font-medium text-[#1F1E1B] hover:bg-[#F5F1E8] cursor-pointer"
               >
                 Add
               </button>
