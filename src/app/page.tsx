@@ -50,21 +50,21 @@ export default function LandingPage() {
             <div className="space-y-0.5">
               <h2
                 id="recent-items-heading"
-                className="font-serif text-2xl font-medium text-[#1F1E1B]"
+                className="text-2xl font-medium text-[#F2F2F5]"
               >
                 Recently logged items
               </h2>
-              <p className="text-sm text-[#5C5850]">
+              <p className="text-sm text-[#B8B8BE]">
                 Spot your belonging? Start a private verification check
                 directly.
               </p>
             </div>
             <Link
               href="/explore"
-              className="inline-flex items-center gap-1.5 min-h-[44px] rounded-[6px] border border-[#E4DFD3] bg-white px-4 text-sm font-medium text-[#1F1E1B] hover:bg-[#F5F1E8] transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[44px] rounded-[6px] border border-white/15 bg-[#17171B] px-4 text-sm font-medium text-[#ECECF0] hover:border-white/30 hover:text-white transition-colors"
             >
               <span>View all items</span>
-              <ArrowRight className="h-4 w-4 text-[#5C5850]" aria-hidden="true" />
+              <ArrowRight className="h-4 w-4 text-[#B8B8BE]" aria-hidden="true" />
             </Link>
           </div>
 
@@ -73,29 +73,29 @@ export default function LandingPage() {
               {[1, 2, 3].map((n) => (
                 <div
                   key={n}
-                  className="h-80 rounded-[10px] border border-[#E4DFD3] bg-white animate-pulse"
+                  className="h-80 rounded-[12px] border border-white/10 bg-[#17171B] animate-pulse"
                 />
               ))}
             </div>
           ) : visibleRecent.length === 0 ? (
-            <div className="rounded-[10px] border border-[#E4DFD3] bg-white p-10 text-center space-y-3">
-              <p className="font-serif text-xl font-medium text-[#1F1E1B]">
+            <div className="glass-panel rounded-[12px] p-10 text-center space-y-3">
+              <p className="text-xl font-medium text-[#F2F2F5]">
                 No items logged yet.
               </p>
-              <p className="text-sm text-[#5C5850] max-w-md mx-auto">
+              <p className="text-sm text-[#B8B8BE] max-w-md mx-auto">
                 Log a lost or found item in 30 seconds, or open Demo mode to
                 try matching immediately.
               </p>
               <div className="pt-2 flex flex-wrap justify-center gap-3">
                 <Link
                   href="/report/lost"
-                  className="inline-flex items-center min-h-[44px] rounded-[6px] bg-[#2D4A3E] px-5 text-sm font-medium text-white hover:bg-[#1E332A]"
+                  className="inline-flex items-center min-h-[44px] rounded-[6px] bg-[#F4F4F6] px-5 text-sm font-medium text-[#050507] hover:bg-[#36D67E]"
                 >
                   Report lost item
                 </Link>
                 <Link
                   href="/auth"
-                  className="inline-flex items-center min-h-[44px] rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] px-5 text-sm font-medium text-[#1F1E1B] hover:bg-[#EDE7DC]"
+                  className="inline-flex items-center min-h-[44px] rounded-[6px] border border-white/20 bg-white/5 px-5 text-sm font-medium text-[#ECECF0] hover:bg-white/10"
                 >
                   Try demo workspace
                 </Link>

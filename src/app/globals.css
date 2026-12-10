@@ -1,40 +1,40 @@
 @import "tailwindcss";
 
 :root {
-  --ofi-bg: #faf8f4;
-  --ofi-surface: #ffffff;
-  --ofi-oat-low: #f5f1e8;
-  --ofi-oat: #ede7dc;
-  --ofi-oat-high: #e4ddd0;
-  --ofi-primary: #2d4a3e;
-  --ofi-primary-hover: #1e332a;
-  --ofi-primary-container: #e6efea;
-  --ofi-secondary: #b85d43;
-  --ofi-secondary-container: #f7eae6;
-  --ofi-secondary-ink: #7d3926;
-  --ofi-ink: #1f1e1b;
-  --ofi-stone: #5c5850;
-  --ofi-outline: #78736a;
-  --ofi-border: #e4dfd3;
-  --ofi-success: #2d6a4f;
-  --ofi-success-container: #e6f0ea;
-  --ofi-warning: #9a6700;
-  --ofi-warning-container: #fdf3d7;
-  --ofi-error: #a63d2d;
-  --ofi-error-container: #fae8e4;
+  --ofi-bg: #050507;
+  --ofi-surface: #17171b;
+  --ofi-oat-low: #121216;
+  --ofi-oat: #1e1e24;
+  --ofi-oat-high: #26262e;
+  --ofi-primary: #36d67e;
+  --ofi-primary-hover: #2bc16e;
+  --ofi-primary-container: rgba(54, 214, 126, 0.14);
+  --ofi-secondary: #c9beff;
+  --ofi-secondary-container: rgba(185, 171, 255, 0.14);
+  --ofi-secondary-ink: #c9beff;
+  --ofi-ink: #ececf0;
+  --ofi-stone: #b8b8be;
+  --ofi-outline: #9898a2;
+  --ofi-border: rgba(255, 255, 255, 0.14);
+  --ofi-success: #36d67e;
+  --ofi-success-container: rgba(54, 214, 126, 0.14);
+  --ofi-warning: #fbbf24;
+  --ofi-warning-container: rgba(251, 191, 36, 0.14);
+  --ofi-error: #fca5a5;
+  --ofi-error-container: rgba(239, 68, 68, 0.14);
 }
 
 @theme inline {
   --font-serif: var(--font-newsreader), Georgia, serif;
-  --font-sans: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-inter), var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
   --font-hero: var(--font-inter), var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-source-code-pro), monospace;
 }
 
 html,
 body {
-  background-color: var(--ofi-bg);
-  color: var(--ofi-ink);
+  background-color: #050507;
+  color: #ececf0;
   font-family: var(--font-sans);
   overflow-x: hidden;
 }
@@ -42,9 +42,39 @@ body {
 h1,
 h2,
 .font-editorial {
-  font-family: var(--font-serif);
+  font-family: var(--font-hero);
   font-weight: 500;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.03em;
+}
+
+.glass-panel {
+  background: linear-gradient(
+    155deg,
+    rgba(28, 28, 34, 0.96) 0%,
+    rgba(23, 23, 27, 0.98) 55%,
+    rgba(19, 19, 23, 0.99) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+    0 20px 44px -18px rgba(0, 0, 0, 0.9);
+}
+
+.glass-input {
+  background-color: #0d0d11;
+  color: #ececf0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.glass-input::placeholder {
+  color: #9e9ea8;
+}
+
+.glass-input:focus {
+  border-color: rgba(201, 190, 255, 0.65);
+  box-shadow: 0 0 0 2px rgba(201, 190, 255, 0.2);
+  outline: none;
 }
 
 a,
@@ -121,14 +151,6 @@ textarea {
     0 0 28px -12px rgba(132, 220, 178, 0.25);
 }
 
-.glass-shard-dispersed {
-  opacity: 0;
-  pointer-events: none;
-  transform: translate3d(var(--tx, 0px), var(--ty, 48px), 90px) rotate(var(--rot, 5deg)) scale(0.95);
-  transition:
-    transform 520ms cubic-bezier(0.55, 0.06, 0.68, 0.19),
-    opacity 360ms ease-in;
-}
 
 .glass-sliver {
   background: linear-gradient(145deg, rgba(30, 30, 36, 0.96), rgba(20, 20, 24, 0.98));
@@ -148,11 +170,57 @@ textarea {
   border-color: rgba(185, 171, 255, 0.55);
 }
 
+.glass-voronoi-shard {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: linear-gradient(
+    148deg,
+    rgba(36, 36, 46, 0.96) 0%,
+    rgba(23, 23, 28, 0.98) 54%,
+    rgba(16, 16, 20, 0.99) 100%
+  );
+  transition:
+    transform 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 220ms ease-out,
+    opacity 360ms ease-out;
+  will-change: transform;
+}
+
+.glass-voronoi-shard:hover {
+  transform: translate3d(0, -4px, 26px) rotateX(1.2deg);
+  filter: drop-shadow(0 0 18px rgba(107, 94, 158, 0.25));
+}
+
+.glass-voronoi-rim {
+  stroke: rgba(255, 255, 255, 0.3);
+  stroke-width: 2.2;
+  vector-effect: non-scaling-stroke;
+  transition: stroke 220ms ease-out;
+}
+
+.glass-voronoi-shard:hover .glass-voronoi-rim {
+  stroke: rgba(201, 190, 255, 0.75);
+}
+
+.glass-shard.glass-shard-dispersed,
+.glass-voronoi-shard.glass-shard-dispersed,
+.glass-voronoi-shard.glass-shard-dispersed:hover {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(var(--tx, 0px), var(--ty, 48px), 90px) rotate(var(--rot, 5deg)) scale(0.95);
+  transition:
+    transform 520ms cubic-bezier(0.55, 0.06, 0.68, 0.19),
+    opacity 360ms ease-in;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .glass-slab,
   .glass-shard,
   .glass-shard:hover,
   .glass-shard-dispersed,
+  .glass-voronoi-shard,
+  .glass-voronoi-shard:hover,
   .glass-sliver,
   .glass-sliver:hover {
     transform: none !important;

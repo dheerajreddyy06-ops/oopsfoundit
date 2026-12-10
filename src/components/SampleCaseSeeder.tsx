@@ -40,12 +40,12 @@ export function SampleCaseSeeder({ onSeeded }: SampleCaseSeederProps) {
   }
 
   return (
-    <div className="rounded-[10px] border border-[#E4DFD3] bg-[#F5F1E8] p-5 space-y-2.5">
-      <div className="flex items-center gap-2 text-sm font-semibold text-[#1F1E1B]">
-        <Database className="h-4 w-4 text-[#2D4A3E]" aria-hidden="true" />
+    <div className="glass-panel rounded-[14px] p-5 space-y-2.5">
+      <div className="flex items-center gap-2 text-sm font-semibold text-[#F2F2F5]">
+        <Database className="h-4 w-4 text-[#C9BEFF]" aria-hidden="true" />
         <span>Demo controls · Sample item</span>
       </div>
-      <p className="text-xs text-[#5C5850] leading-relaxed">
+      <p className="text-xs text-[#B8B8BE] leading-relaxed">
         Add a realistic sample found report (Navy Waxed Canvas Rucksack) under your current account to test matching.
       </p>
       <button
@@ -53,11 +53,11 @@ export function SampleCaseSeeder({ onSeeded }: SampleCaseSeederProps) {
         disabled={loading}
         aria-busy={loading}
         onClick={() => void handleSeed()}
-        className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-[6px] border border-[#E4DFD3] bg-white px-4 text-xs font-medium text-[#1F1E1B] hover:bg-[#EDE7DC] transition-colors cursor-pointer disabled:opacity-60"
+        className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-[6px] border border-white/20 bg-white/5 px-4 text-xs font-medium text-[#ECECF0] hover:bg-white/10 hover:border-[#36D67E]/60 transition-colors cursor-pointer disabled:opacity-60"
       >
         {loading ? (
           <>
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2D4A3E]" aria-hidden="true" />
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#36D67E]" aria-hidden="true" />
             <span>Adding sample item...</span>
           </>
         ) : (
@@ -65,7 +65,7 @@ export function SampleCaseSeeder({ onSeeded }: SampleCaseSeederProps) {
         )}
       </button>
       {message && (
-        <p role="status" aria-live="polite" className="text-[11px] text-[#2D6A4F]">
+        <p role="status" aria-live="polite" className="text-[11px] text-[#36D67E]">
           {message}
         </p>
       )}
