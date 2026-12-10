@@ -29,11 +29,12 @@ export default function AuthPage() {
     e.preventDefault();
     setError(null);
     setBusy(true);
+    const cleanEmail = email.trim();
     try {
       if (mode === "signin") {
-        await signInEmail(email, password);
+        await signInEmail(cleanEmail, password);
       } else {
-        await registerEmail(email, password, displayName);
+        await registerEmail(cleanEmail, password, displayName);
       }
       router.push("/dashboard");
     } catch (err) {
@@ -47,8 +48,10 @@ export default function AuthPage() {
     setError(null);
     setBusy(true);
     try {
-      await signInGoogle();
-      router.push("/dashboard");
+      const completed = await signInGoogle();
+      if (completed) {
+        router.push("/dashboard");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Google sign-in failed.");
     } finally {
@@ -116,7 +119,10 @@ export default function AuthPage() {
           <div className="flex rounded-[6px] border border-[#E4DFD3] bg-[#F5F1E8] p-1">
             <button
               type="button"
-              onClick={() => setMode("signin")}
+              onClick={() => {
+                setMode("signin");
+                setError(null);
+              }}
               className={`flex-1 min-h-[38px] rounded-[4px] text-sm font-medium transition-colors cursor-pointer ${
                 mode === "signin"
                   ? "bg-white text-[#1F1E1B] border border-[#E4DFD3]"
@@ -127,7 +133,10 @@ export default function AuthPage() {
             </button>
             <button
               type="button"
-              onClick={() => setMode("register")}
+              onClick={() => {
+                setMode("register");
+                setError(null);
+              }}
               className={`flex-1 min-h-[38px] rounded-[4px] text-sm font-medium transition-colors cursor-pointer ${
                 mode === "register"
                   ? "bg-white text-[#1F1E1B] border border-[#E4DFD3]"

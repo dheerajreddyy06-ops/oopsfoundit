@@ -9,6 +9,7 @@ import {
   Timestamp,
   collection,
   doc,
+  getDoc,
   getDocs,
   query,
   setDoc,
@@ -104,19 +105,46 @@ export async function upsertUserProfile(
   if (isFirebaseConfigured()) {
     const db = getFirebaseDb();
     if (!db) return;
-    await setDoc(
-      doc(db, "users", profile.uid),
-      {
-        uid: profile.uid,
-        displayName: profile.displayName,
-        email: profile.email,
-        photoURL: profile.photoURL,
-        isDemo: profile.isDemo,
-        createdAt: Timestamp.fromDate(new Date(profile.createdAt)),
+
+    const cleanName =
+      (profile.displayName || "").trim().slice(0, 100) || "Community Member";
+    const cleanEmail = (profile.email || "").trim().slice(0, 254);
+    const rawPhoto =
+      typeof profile.photoURL === "string" ? profile.photoURL.trim() : "";
+    const cleanPhoto =
+      rawPhoto &&
+      rawPhoto.length <= 2048 &&
+      (rawPhoto.startsWith("https://") ||
+        rawPhoto.startsWith("http://") ||
+        rawPhoto.startsWith("/"))
+        ? rawPhoto
+        : null;
+
+    const userRef = doc(db, "users", profile.uid);
+    const existing = await getDoc(userRef);
+
+    if (existing.exists()) {
+      await updateDoc(userRef, {
+        displayName: cleanName,
+        email: cleanEmail,
+        photoURL: cleanPhoto,
+        isDemo: Boolean(profile.isDemo),
         updatedAt: Timestamp.now(),
-      },
-      { merge: true }
-    );
+      });
+    } else {
+      const createdDate = new Date(profile.createdAt);
+      await setDoc(userRef, {
+        uid: profile.uid,
+        displayName: cleanName,
+        email: cleanEmail,
+        photoURL: cleanPhoto,
+        isDemo: Boolean(profile.isDemo),
+        createdAt: Timestamp.fromDate(
+          Number.isNaN(createdDate.getTime()) ? new Date() : createdDate
+        ),
+        updatedAt: Timestamp.now(),
+      });
+    }
     return;
   }
 
