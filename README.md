@@ -9,8 +9,8 @@ An AI-powered Lost & Found platform that connects people who have lost belonging
 ## Architecture & Tech Stack
 
 - **Frontend & Server API:** Next.js 15 App Router, React 19, TypeScript, Tailwind CSS v4 (full-width accessible editorial canvas with Light & Dark themes)
-- **Theme & Role Switching:** Persistent WCAG 2.1 AA Light/Dark theme system (`src/utils/theme.ts`, `ThemeProvider`, CSS custom properties in `src/app/globals.css`) and serialized Owner (`seeker`) / Finder (`finder`) demo switching (`src/services/demo-session.ts`, `AuthProvider` switch mutex)
-- **Modular Feature Architecture:** Shared report form & visual attribute chip components (`src/components/ReportDetailsFields.tsx`, `src/components/VisualAttributesEditor.tsx`), extracted dashboard panels (`src/components/dashboard/*`), decomposed recovery flow components (`src/components/matches/*`), split data-client read/write modules (`src/services/data-client/queries.ts`, `src/services/data-client/reports.ts`), extracted Gemini prompt templates (`src/services/gemini-prompts.ts`), unified API route guard (`src/services/api-guard.ts`), and decoupled sandbox handlers (`src/services/sandbox-handlers.ts`)
+- **Theme & Role Switching:** Persistent WCAG 2.1 AA Light/Dark theme system (`src/utils/theme.ts`, `src/components/layout/ThemeProvider.tsx`, CSS custom properties in `src/app/globals.css`) and serialized Owner (`seeker`) / Finder (`finder`) demo switching (`src/services/demo-session.ts`, `src/components/layout/AuthProvider.tsx` switch mutex)
+- **Modular Feature Architecture:** Cleanly grouped components (`src/components/{layout,report,dashboard,matches}`), domain-split data client (`src/services/data-client/{index,queries,reports,shared,verification}.ts`), extracted Gemini prompts (`src/services/gemini-prompts.ts`), unified API route guard (`src/services/api-guard.ts`), and decoupled sandbox handlers (`src/services/sandbox-handlers.ts`)
 - **Accessibility:** Semantic HTML5 landmarks (`header`, `nav`, `main`, `search`, `section`, `article`, `aside`, `fieldset`, `ol`/`ul`, `footer`), Arrow Left/Right keyboard tab navigation, focus-trapped modals with focus restoration, keyboard `Escape` support, dual Light/Dark contrast compliance (`0` violations across `20` `axe-core` WCAG 2.1 AA scans), and `prefers-reduced-motion` support
 - **AI Intelligence:** Google Gemini API (`@google/genai`, `gemini-3.5-flash-lite`) via server-only Route Handlers with bounded parallel batching, timeout protection, structured logging, and a deterministic NLP fallback engine (`src/utils/scoring.ts`)
 - **Security & Auth:** Firebase Authentication (`RS256` JWT validation + `iat`/`auth_time`/`aud`/`iss` checks) + Cloud Firestore + `firestore.rules`; Local Sandbox Mode with `scrypt` + `timingSafeEqual` password hashing, AES-256-GCM server clue encryption (`VERIFICATION_SECRET` enforced in production), Same-Origin / `Sec-Fetch-Site` CSRF validation, strict SSRF host allowlist + remote fetch caps, magic-byte file verification, canonical local-media path containment, and redacted 5xx errors
@@ -36,7 +36,7 @@ npm install
 npm run typecheck
 npm run lint
 
-# 3. Run unit, business-logic, route & efficiency tests (52/52 tests, 94.13% all-file line coverage)
+# 3. Run unit, business-logic, route & efficiency tests (28/28 tests across 4 cohesive suites, 92.46% line coverage)
 npm test
 npm run test:coverage
 
@@ -67,20 +67,21 @@ npm run start -- -H 127.0.0.1 -p 3000
 ```
 oopsfoundit/
 ├── .github/workflows/ci.yml        # Typecheck, lint, audit, coverage, eval, build & Docker CI
-├── docs/                           # Architecture, deployment, quality, security, test & WCAG reports
+├── docs/                           # PRD, architecture, deployment, quality, security, test & WCAG reports
 ├── public/                         # Brand vector assets
 ├── scripts/eval-matching.mjs       # Offline 16-case matching precision/recall benchmark
 ├── src/
 │   ├── app/                        # Next.js 15 App Router pages & hardened Route Handlers (/api/*)
 │   ├── components/
+│   │   ├── layout/                 # Navbar, BrandLogo, ThemeProvider & AuthProvider
+│   │   ├── report/                 # Report fields, ImageUploadExtractor, CaseCard, ClaimModal & hooks
 │   │   ├── dashboard/              # Extracted dashboard KPIs, match cards & alerts panels
 │   │   └── matches/                # Recovery stepper, Claimant Q&A, Finder gate & Pickup pass
-│   ├── config/                     # Zero-hardcoded bounds, API endpoints, media policy, Firebase client & weights
-│   ├── hooks/                      # Draft persistence & client state hooks
-│   ├── services/                   # API guard, RSA-SHA256 JWT verifier, Gemini + prompts, Firestore REST, Blob & Sandbox
-│   ├── types/                      # Shared domain TypeScript interfaces
+│   ├── config/                     # Zero-hardcoded bounds, API endpoints, media policy, Firebase & weights
+│   ├── services/                   # API guard, RSA-SHA256 JWT verifier, Gemini, Firestore, Blob & Sandbox
+│   ├── types.ts                    # Shared domain TypeScript interfaces
 │   └── utils/                      # Scoring, AES-256-GCM crypto, scrypt, prototype-safe JSON, CSRF/SSRF & theme utils
-├── tests/                          # Automated unit, business-logic efficiency, HTTP route & security suites (52 tests)
+├── tests/                          # Consolidated business-logic, security/API, sandbox & UI/config test suites
 ├── Dockerfile                      # Multi-stage production container image
 ├── firestore.rules                 # Zero-trust Firestore security rules for reports, secrets & matches
 └── next.config.ts                  # CSP, HSTS, X-Frame-Options & image/storage configuration
@@ -88,6 +89,7 @@ oopsfoundit/
 
 ## Quality, Security, & Deployment Documentation
 
+- [Product Requirements Document (PRD)](docs/PRD.md)
 - [Architecture Overview](docs/architecture.md)
 - [Deployment Guide (Docker / Cloud Run / Render / Vercel)](docs/deployment.md)
 - [Code Quality Report](docs/code-quality-report.md)

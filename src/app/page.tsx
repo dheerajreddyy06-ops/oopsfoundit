@@ -8,7 +8,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { CaseCard } from "@/components/CaseCard";
+import { CaseCard } from "@/components/report/CaseCard";
 import { PAGINATION } from "@/config/limits";
 import { listPublicReports } from "@/services/data-client";
 import type { ItemReport } from "@/types";

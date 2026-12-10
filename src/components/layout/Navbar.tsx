@@ -17,9 +17,9 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
-import { useAuth } from "@/components/AuthProvider";
-import { BrandLogo } from "@/components/BrandLogo";
-import { useTheme } from "@/components/ThemeProvider";
+import { useAuth } from "@/components/layout/AuthProvider";
+import { BrandLogo } from "@/components/layout/BrandLogo";
+import { useTheme } from "@/components/layout/ThemeProvider";
 import type { DemoPersona } from "@/config/demo";
 
 const NAV_ITEMS = [

@@ -46,7 +46,7 @@ export function normalizeCategory(value: unknown): ItemCategory {
 export function sanitizeClues(rawClues: unknown): PrivateClue[] {
   if (!Array.isArray(rawClues)) return [];
   return rawClues
-    .slice(0, FIELD_LIMITS.maxClues * 3)
+    .slice(0, FIELD_LIMITS.maxRawCluesScan)
     .map((item) => ({
       promptHint: sanitizeText((item as PrivateClue)?.promptHint, FIELD_LIMITS.clueHint),
       expectedDetail: sanitizeText((item as PrivateClue)?.expectedDetail, FIELD_LIMITS.clueDetail),
@@ -185,7 +185,7 @@ export function validateImageMagicBytes(
   bytes: Uint8Array,
   mimeType: string
 ): boolean {
-  if (bytes.length < 12) return false;
+  if (bytes.length < MEDIA_POLICY.minMagicBytesLength) return false;
   if (mimeType === "image/jpeg") {
     return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
   }

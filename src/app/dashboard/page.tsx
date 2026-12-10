@@ -9,9 +9,9 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from "reac
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Bell, FileText, Loader2, Plus, Sparkles } from "lucide-react";
-import { useAuth, type ActiveUser } from "@/components/AuthProvider";
-import { CaseCard } from "@/components/CaseCard";
-import { SampleCaseSeeder } from "@/components/SampleCaseSeeder";
+import { useAuth, type ActiveUser } from "@/components/layout/AuthProvider";
+import { CaseCard } from "@/components/report/CaseCard";
+import { SampleCaseSeeder } from "@/components/report/SampleCaseSeeder";
 import { DashboardStats } from "@/components/dashboard/DashboardStats";
 import { MatchListCard } from "@/components/dashboard/MatchListCard";
 import { NotificationsPanel } from "@/components/dashboard/NotificationsPanel";

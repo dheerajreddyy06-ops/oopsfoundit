@@ -6,14 +6,14 @@
 
 ```
 Browser UI (Full-width App Router pages, Light/Dark Themes, WCAG 2.1 AA)
-  ├── ThemeProvider + Navbar (Sun/Moon toggle, serialized Owner | Finder switcher)
-  ├── AuthProvider -> src/services/demo-session.ts (queued switch mutex, local/Firebase sync)
+  ├── src/components/layout/ -> Navbar, BrandLogo, ThemeProvider, AuthProvider
+  ├── src/components/report/ -> ReportDetailsFields, ImageUploadExtractor, CaseCard, ClaimModal
   ├── / (Editorial overview + recent posts)
   ├── /auth (Email/Password, Google Sign-In, gated Demo Personas)
   ├── /explore (Live <search> filter, CaseCard articles, ClaimModal focus-trapped dialog)
   ├── /report/lost & /report/found (ImageUploadExtractor + VisualAttributesEditor + ReportDetailsFields)
-  ├── /dashboard -> Arrow-navigable tabs, DashboardStats, MatchListCard, NotificationsPanel
-  └── /matches/[id] -> <nav><ol> RecoveryStepper, ClaimantVerificationCard, FinderReviewCard, RecoveryPassView
+  ├── /dashboard -> src/components/dashboard/ (DashboardStats, MatchListCard, NotificationsPanel)
+  └── /matches/[id] -> src/components/matches/ (RecoveryStepper, ClaimantVerificationCard, FinderReviewCard, RecoveryPassView)
           │
           ▼  (guardApiRoute: Origin/CSRF, Auth, Rate Limit, prototype-safe JSON, Cache-Control: no-store)
 Next.js API Route Handlers (src/app/api/*)
@@ -50,10 +50,10 @@ Domain Services, Centralized Config & Pure Utilities
    - Route handlers compose a single `guardApiRoute` helper for Same-Origin/CSRF verification, sliding-window rate limits, authenticated user lookup, bounded JSON parsing (`readBoundedJson`), and sanitized error serialization.
    - Local Sandbox business logic (`register`, `signIn`, report CRUD, verification submission, handoff status transitions) is isolated inside `src/services/sandbox-handlers.ts` so it executes and is tested independently of Next.js HTTP adapters (`src/app/api/sandbox/route.ts`).
 
-2. **Concurrency-Safe Owner / Finder Switching (`src/components/AuthProvider.tsx`, `src/services/demo-session.ts`):**
+1. **Concurrency-Safe Owner / Finder Switching (`src/components/layout/AuthProvider.tsx`, `src/services/demo-session.ts`):**
    - `AuthProvider` routes persona switches (`seeker` <-> `finder`) through a serialized promise queue (`switchQueueRef`), exposes `switchingPersona`, `switchError`, and `clearSwitchError`, treats selecting the already-active persona as an immediate no-op, and avoids hiding the switcher on secondary routes when demo mode is enabled.
 
-3. **Zero-Flash Light & Dark Theme Architecture (`src/app/layout.tsx`, `src/app/globals.css`, `src/components/ThemeProvider.tsx`):**
+2. **Zero-Flash Light & Dark Theme Architecture (`src/app/layout.tsx`, `src/app/globals.css`, `src/components/layout/ThemeProvider.tsx`):**
    - An inline pre-hydration script in `src/app/layout.tsx` inspects `localStorage` (`THEME_STORAGE_KEY`) and system `prefers-color-scheme`, setting `data-theme="light" | "dark"` before first paint alongside `suppressHydrationWarning`.
    - All surfaces, text, status alerts, borders, and form controls reference CSS variables in `:root` (warm ivory canvas) and `:root[data-theme="dark"]` (warm obsidian palette) plus shared `.ofi-*` utility classes.
 

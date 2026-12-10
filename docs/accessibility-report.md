@@ -39,12 +39,12 @@ Executed after the final edit across **20 route/viewport/theme combinations** wh
 
 ## 2. Semantic HTML, Theme Contrast & Accessibility Enhancements
 
-1. **Dual-Mode Palette Contrast (`src/app/globals.css`, `src/components/Navbar.tsx`):**
+1. **Dual-Mode Palette Contrast (`src/app/globals.css`, `src/components/layout/Navbar.tsx`):**
    - Light (`#faf8f4` ivory canvas, `#1f1e1b` ink, `#2d4a3e` forest primary, `#5c5850` stone secondary ink/placeholders) and Dark (`#121311` warm obsidian canvas, `#f4f1ea` ink, `#355d4c` surface accent, `#c2bdb2` stone secondary ink, `#a8dcc0` highlight ink) tokens all meet WCAG AA contrast ratios.
-   - Resolved a transient post-hydration color-contrast drop on active `Owner` / `Finder` switcher buttons by removing `disabled:opacity-70` and color-fade cross-transitions (`transition-none disabled:cursor-wait`) in `src/components/Navbar.tsx`, ensuring solid `#ffffff` text on `--ofi-primary` never passes through low-contrast intermediate frames.
+   - Resolved a transient post-hydration color-contrast drop on active `Owner` / `Finder` switcher buttons by removing `disabled:opacity-70` and color-fade cross-transitions (`transition-none disabled:cursor-wait`) in `src/components/layout/Navbar.tsx`, ensuring solid `#ffffff` text on `--ofi-primary` never passes through low-contrast intermediate frames.
    - Theme toggle controls expose clear `aria-label` (`Switch to dark mode` / `Switch to light mode`), `aria-pressed={isDark}`, and `44x44` touch targets on mobile.
 
-2. **Document Landmarks & Skip Navigation (`src/app/layout.tsx`, `src/components/Navbar.tsx`, `src/app/explore/page.tsx`, `src/components/matches/RecoveryStepper.tsx`):**
+2. **Document Landmarks & Skip Navigation (`src/app/layout.tsx`, `src/components/layout/Navbar.tsx`, `src/app/explore/page.tsx`, `src/components/matches/RecoveryStepper.tsx`):**
    - `<a href="#main-content">` Skip-to-main link targets `<main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">`.
    - Footer navigation links wrapped in `<nav aria-label="Footer navigation">`; primary desktop/mobile navigation wrapped in labeled `<nav>` regions; Explore filter bar wrapped in semantic `<search aria-label="Filter community reports">` with `type="search"` input.
    - `RecoveryStepper` uses `<header>` and `<nav aria-label="Recovery workflow stages"><ol>` with `aria-current="step"`.
@@ -53,7 +53,7 @@ Executed after the final edit across **20 route/viewport/theme combinations** wh
 3. **Heading Hierarchy & Structural Semantics:**
    - Single `<h1>` on every route and dynamic error view, logical `<h2>` panel headings above `<h3>` item cards (`DashboardStats` labeled `<article>` cards, `MatchListCard`, `CaseCard`, `/explore`), semantic `<ul>`/`<li>` report & notification lists (`NotificationsPanel`), and `<fieldset>` / `<legend>` grouping on clue pairs (`ReportDetailsFields`, `report/found`, `report/lost`).
 
-4. **Focus Management, Keyboard Interaction & Motion (`src/components/ClaimModal.tsx`, `src/components/ConfidenceMeter.tsx`, `src/app/globals.css`, `src/components/Navbar.tsx`):**
+4. **Focus Management, Keyboard Interaction & Motion (`src/components/report/ClaimModal.tsx`, `src/components/report/ConfidenceMeter.tsx`, `src/app/globals.css`, `src/components/layout/Navbar.tsx`):**
    - `ClaimModal` moves initial focus onto `#claim-description`, traps `Tab` / `Shift+Tab` inside `[role="dialog"]`, dismisses on `Escape`, and restores focus to the invoking trigger button.
    - Mobile navigation menu closes on `Escape` and restores focus to `#mobile-nav-menu` trigger button; `:focus-visible` outlines and `@media (prefers-reduced-motion: reduce)` are defined in `src/app/globals.css`; password visibility toggle exposes `aria-pressed`.
    - `ConfidenceMeter` exposes `role="progressbar"` with descriptive `aria-valuetext` (`aria-valuenow`, `aria-valuemin`, `aria-valuemax`, `aria-label`) plus `<ul>`/`<li>` score breakdowns; alerts use `role="alert"` and live counts use `role="status"` / `aria-live="polite"`.

@@ -15,11 +15,11 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
-import { useAuth } from "@/components/AuthProvider";
-import { ImageUploadExtractor } from "@/components/ImageUploadExtractor";
-import { ReportDetailsFields } from "@/components/ReportDetailsFields";
+import { useAuth } from "@/components/layout/AuthProvider";
+import { ImageUploadExtractor } from "@/components/report/ImageUploadExtractor";
+import { ReportDetailsFields } from "@/components/report/ReportDetailsFields";
+import { useReportDraft } from "@/components/report/useReportDraft";
 import { PAGINATION } from "@/config/limits";
-import { useReportDraft } from "@/hooks/useReportDraft";
 import {
   createReportAndRunMatching,
   listPublicReports,

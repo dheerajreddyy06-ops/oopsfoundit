@@ -7,7 +7,7 @@
  */
 import React, { useState } from "react";
 import { Database, Loader2 } from "lucide-react";
-import { useAuth } from "@/components/AuthProvider";
+import { useAuth } from "@/components/layout/AuthProvider";
 import { buildSampleFoundCaseInput } from "@/config/demo";
 import { createReportAndRunMatching } from "@/services/data-client";
 

@@ -5,11 +5,12 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import {
+  API_ENDPOINTS,
   API_PAYLOAD_LIMITS,
   RATE_LIMITS,
   SECURITY_LIMITS,
 } from "@/config/limits";
-import { MATCHING_THRESHOLDS } from "@/config/matching";
+import { MATCHING_THRESHOLDS, SCORING_CONFIG } from "@/config/matching";
 import { guardApiRoute } from "@/services/api-guard";
 import {
   fetchAuthoritativeCandidates,
@@ -18,7 +19,7 @@ import {
 } from "@/services/firestore-server";
 import { evaluateMatchWithGemini } from "@/services/gemini";
 import type { ItemReport, MatchingMode, SubScores } from "@/types";
-import { createSafeErrorBody } from "@/utils/api-security";
+import { createSafeErrorBody, noStoreInit } from "@/utils/api-security";
 import { logApiEvent } from "@/utils/logger";
 import {
   buildFallbackExplanation,
@@ -80,7 +81,7 @@ export async function POST(req: NextRequest) {
     sourceReportId?: string;
     candidateReportIds?: string[];
   }>(req, {
-    route: "/api/match",
+    route: API_ENDPOINTS.match,
     ratePrefix: "match",
     rateLimit: RATE_LIMITS.match,
     rateLimitMessage: (s) => `Too many match scans. Please wait ${s}s and try again.`,
@@ -96,7 +97,7 @@ export async function POST(req: NextRequest) {
     if (!sourceReportId) {
       return NextResponse.json(
         { error: "sourceReportId is required." },
-        { status: 400 }
+        noStoreInit(400)
       );
     }
 
@@ -104,13 +105,13 @@ export async function POST(req: NextRequest) {
     if (!source) {
       return NextResponse.json(
         { error: "Source report not found." },
-        { status: 404 }
+        noStoreInit(404)
       );
     }
 
     if (source.ownerId !== caller!.uid) {
       logApiEvent({
-        route: "/api/match",
+        route: API_ENDPOINTS.match,
         requestId,
         uid: caller!.uid,
         status: 403,
@@ -118,7 +119,7 @@ export async function POST(req: NextRequest) {
       });
       return NextResponse.json(
         { error: "You can only run match scans for your own reports." },
-        { status: 403 }
+        noStoreInit(403)
       );
     }
 
@@ -146,7 +147,13 @@ export async function POST(req: NextRequest) {
       })
       .sort((a, b) => b.baseline - a.baseline)
       .slice(0, MATCHING_THRESHOLDS.maxCandidatesToEvaluate)
-      .filter((pair, _, arr) => !(pair.baseline < 0.2 && arr.length > 3));
+      .filter(
+        (pair, _, arr) =>
+          !(
+            pair.baseline < SCORING_CONFIG.preFilterMinBaseline &&
+            arr.length > SCORING_CONFIG.preFilterMinArrayLength
+          )
+      );
 
     const evaluated: RankedMatchResult[] = [];
     const batchSize = SECURITY_LIMITS.matchBatchConcurrency;
@@ -188,7 +195,7 @@ export async function POST(req: NextRequest) {
       : "deterministic-fallback";
 
     logApiEvent({
-      route: "/api/match",
+      route: API_ENDPOINTS.match,
       requestId,
       uid: caller!.uid,
       status: 200,
@@ -201,19 +208,22 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({
-      matches: evaluated,
-      thresholds: MATCHING_THRESHOLDS,
-    });
+    return NextResponse.json(
+      {
+        matches: evaluated,
+        thresholds: MATCHING_THRESHOLDS,
+      },
+      noStoreInit(200)
+    );
   } catch {
     const safe = createSafeErrorBody({
-      route: "/api/match",
+      route: API_ENDPOINTS.match,
       requestId,
       uid: caller!.uid,
       startedAt,
       errorCode: "match_failed",
       publicMessage: "Matching evaluation failed. Please retry.",
     });
-    return NextResponse.json(safe.body, { status: safe.status });
+    return NextResponse.json(safe.body, noStoreInit(safe.status));
   }
 }

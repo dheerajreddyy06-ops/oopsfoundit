@@ -11,7 +11,7 @@
 |---|---|---|---|
 | Static Type Checking | `npm run typecheck` (`tsc --noEmit`) | **PASS** | `0` errors across `src/`, `tests/`, and `next.config.ts` |
 | Linting & Best Practices | `npm run lint` (`eslint .` / `eslint-config-next`) | **PASS** | `0` errors, `0` warnings across all TypeScript & React files |
-| Production Compilation | `npm run build` (`next build`) | **PASS** | Compiled in `2.7s`; all `18` static & dynamic App Router routes built cleanly (`103 kB` shared first-load JS) |
+| Production Compilation | `npm run build` (`next build`) | **PASS** | Compiled in `2.3s`; all `18` static & dynamic App Router routes built cleanly (`103 kB` shared first-load JS) |
 | CI Enforcement | `.github/workflows/ci.yml` | **CONFIGURED** | Blocks merge/release on `typecheck`, `lint`, critical `npm audit`, `test:coverage`, `eval:matching`, `next build`, and `docker build` |
 
 ---
@@ -27,13 +27,13 @@
 3. **Decomposed Large React Pages & Shared Form Sections:**
    - **Dashboard decomposition:** Refactored `src/app/dashboard/page.tsx` (`461` lines) by extracting `src/components/dashboard/DashboardStats.tsx` (`88` lines), `src/components/dashboard/MatchListCard.tsx` (`156` lines), and `src/components/dashboard/NotificationsPanel.tsx` (`146` lines).
    - **Match detail decomposition:** Refactored `src/app/matches/[id]/page.tsx` (`487` lines) by extracting `src/components/matches/RecoveryStepper.tsx` (`127` lines), `src/components/matches/RecoveryPassView.tsx` (`193` lines), `src/components/matches/ClaimantVerificationCard.tsx` (`154` lines), and `src/components/matches/FinderReviewCard.tsx` (`162` lines), enforcing participant-safe permission recovery and non-blocking state refresh.
-   - **Shared report fields:** Extracted `src/components/ReportDetailsFields.tsx` (`180` lines) to eliminate duplicate input blocks between `src/app/report/lost/page.tsx` and `src/app/report/found/page.tsx`.
-   - **Auth & Role Switching separation:** Extracted `src/services/demo-session.ts` (`268` lines) from `src/components/AuthProvider.tsx` (`449` lines) with serialized promise-queue switching (`switchQueueRef`), explicit `switchingPersona`/`switchError` UI feedback, resilient seed retention across transient Firebase Auth errors, and consistent Navbar accessibility (`src/components/Navbar.tsx` — `376` lines).
+   - **Shared report fields & draft persistence:** Extracted `src/components/report/ReportDetailsFields.tsx`, `src/components/report/VisualAttributesEditor.tsx`, and `src/components/report/useReportDraft.ts` inside `src/components/report/` alongside `CaseCard.tsx`, `ClaimModal.tsx`, `ConfidenceMeter.tsx`, `ImageUploadExtractor.tsx`, and `SampleCaseSeeder.tsx`.
+   - **Layout, Auth & Role Switching separation:** Grouped `AuthProvider.tsx`, `ThemeProvider.tsx`, `Navbar.tsx`, and `BrandLogo.tsx` cleanly inside `src/components/layout/`, keeping serialized role switching in `src/services/demo-session.ts`.
+   - **Clean repository hierarchy:** Eliminated redundant single-file wrappers (`src/types.ts`, `src/services/data-client/index.ts`, `docs/PRD.md`, and 4 consolidated domain test suites + `tests/ts-loader.mjs` directly under `tests/`).
 
-4. **Decomposed AI Prompts, Data Client Queries, & Upload Chip Editor:**
+4. **Decomposed AI Prompts & Data Client Queries:**
    - **Gemini prompt isolation:** Extracted all 4 structured prompt builders into `src/services/gemini-prompts.ts` (`87` code/doc lines) keeping `src/services/gemini.ts` focused cleanly on API transport, MIME/SSRF resolution, and JSON clamping.
-   - **Data-client read/write separation:** Split community & dashboard read queries into `src/services/data-client/queries.ts` (`155` lines) cleanly separate from write/matching orchestration in `src/services/data-client/reports.ts`.
-   - **Visual attribute chip editor:** Extracted editable color/mark/material controls into `src/components/VisualAttributesEditor.tsx` from `src/components/ImageUploadExtractor.tsx`.
+   - **Data-client read/write separation:** Consolidated `src/services/data-client/index.ts` alongside `queries.ts` (`155` lines), `reports.ts`, `shared.ts`, and `verification.ts`.
 
 5. **Shared Design System Tokens & Zero Hardcoded Literals (`src/config/limits.ts`, `src/config/matching.ts`):**
    - Consolidated remaining UI/server magic values and endpoints (`API_ENDPOINTS`, `SECURITY_LIMITS`, `MEDIA_POLICY`, `PAGINATION`, `FIELD_LIMITS`, `SCORING_CONFIG`), leaving zero unconfigured API paths or protocol/scoring literals across application source modules.
@@ -43,5 +43,5 @@
 
 ## 3. Remaining Technical Debt & Observations
 
-- **Package Module Hint:** Node ESM unit tests emit `MODULE_TYPELESS_PACKAGE_JSON` warnings when loading `.ts` modules via `tests/helpers/ts-loader.mjs` because `package.json` intentionally omits `"type": "module"` for Next.js compatibility. This has zero runtime impact (`584.59ms` full coverage suite runtime).
+- **Package Module Hint:** Node ESM unit tests emit `MODULE_TYPELESS_PACKAGE_JSON` warnings when loading `.ts` modules via `tests/ts-loader.mjs` because `package.json` intentionally omits `"type": "module"` for Next.js compatibility. This has zero runtime impact (`631.59ms` full coverage suite runtime).
 - **Prettier Standalone Check:** Formatting follows `eslint-config-next` rules without a standalone `prettier --check` script; adding Prettier can be layered cleanly onto CI if strict stylistic formatting beyond ESLint is desired.

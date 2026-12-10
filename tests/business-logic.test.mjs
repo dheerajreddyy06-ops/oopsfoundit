@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { srcUrl } from "./helpers/ts-loader.mjs";
+import { srcUrl } from "./ts-loader.mjs";
 
+const { FIELD_LIMITS } = await import(srcUrl("src/config/limits.ts"));
 const { MATCHING_THRESHOLDS, MATCHING_WEIGHTS, SCORING_CONFIG } = await import(
   srcUrl("src/config/matching.ts")
 );
@@ -21,9 +22,23 @@ const {
 const {
   formatPublicOwnerName,
   generateCaseNumber,
+  getLocalDateTimeInputValue,
+  normalizeCategory,
+  sanitizeClues,
+  sanitizeExtractedAttributes,
   sanitizeText,
+  toSafeIsoDate,
   validateImageUpload,
 } = await import(srcUrl("src/utils/validation.ts"));
+const {
+  buildAnswerEvaluationPrompt,
+  buildImageAnalysisPrompt,
+  buildMatchEvaluationPrompt,
+  buildQuestionGenerationPrompt,
+} = await import(srcUrl("src/services/gemini-prompts.ts"));
+const { generateVerificationQuestions } = await import(
+  srcUrl("src/services/gemini.ts")
+);
 
 function makeReport(overrides = {}) {
   return {
@@ -56,6 +71,45 @@ function makeReport(overrides = {}) {
   };
 }
 
+function makeSampleReport(index, type = "found") {
+  const categories = [
+    "Electronics",
+    "Wallets & Bags",
+    "Keys",
+    "Documents & IDs",
+    "Clothing",
+  ];
+  return {
+    id: `${type}-${index}`,
+    caseNumber: `${type === "lost" ? "LST" : "FND"}-${1000 + index}`,
+    type,
+    ownerId: `user-${index % 17}`,
+    ownerName: `Member ${index}`,
+    title:
+      index % 5 === 0
+        ? "Matte Black Sony WH-1000XM5 Headphones"
+        : `Campus Item #${index} Leather Case`,
+    category: categories[index % categories.length],
+    description:
+      "Detailed physical item with zipper pocket, woven strap, and scuff along corner trim.",
+    imageUrl: null,
+    extractedAttributes: {
+      colors: ["Black", "Silver"],
+      material: "Matte polymer and brushed aluminum",
+      brandOrModel: index % 5 === 0 ? "Sony WH-1000XM5" : "Generic",
+      distinguishingMarks: ["Fine diagonal scratch on right cup"],
+      summary: "Black over-ear wireless electronics device",
+      extractionMode: "deterministic-fallback",
+    },
+    eventDate: new Date(Date.UTC(2026, 11, 10, 12, index % 12)).toISOString(),
+    locationArea: "Engineering Library",
+    locationLandmark: `Level ${(index % 4) + 1} Study Bay`,
+    status: "active",
+    createdAt: "2026-12-10T12:00:00.000Z",
+    updatedAt: "2026-12-10T12:00:00.000Z",
+  };
+}
+
 test("tokenize strips stop words and short fragments while preserving alphanumeric tokens", () => {
   const tokens = tokenize("The Sony WH-1000XM5 was lost near a desk in Lab 42");
   assert.equal(tokens.includes("the"), false);
@@ -67,7 +121,10 @@ test("tokenize strips stop words and short fragments while preserving alphanumer
 });
 
 test("computeTokenSimilarity ignores pure stop-word overlap and credits partial root stems >= 4 chars", () => {
-  assert.equal(computeTokenSimilarity("lost item near the bench", "found item near a bench"), 1);
+  assert.equal(
+    computeTokenSimilarity("lost item near the bench", "found item near a bench"),
+    1
+  );
   assert.equal(computeTokenSimilarity("lost the my item", "found the item"), 0);
   const partialScore = computeTokenSimilarity("headphones", "headphone case");
   assert.ok(partialScore > 0.4, `Expected partial substring stem hit, got ${partialScore}`);
@@ -154,11 +211,79 @@ test("computeWeightedScore clamps to [0, 1] and fallback explanation cites high-
   assert.match(explanation, /Engineering Library/);
 });
 
-test("evaluateAnswersFallback differentiates likely_owner, uncertain, and unlikely claimants", () => {
+test("5-factor scoring ranks true matches above candidateMin and separates non-matches", () => {
+  const sum = Object.values(MATCHING_WEIGHTS).reduce((acc, v) => acc + v, 0);
+  assert.ok(Math.abs(sum - 1) < 1e-9);
+
+  const lost = makeReport({
+    type: "lost",
+    locationArea: "Central Station",
+    locationLandmark: "Room 24 coffee desk",
+  });
+  const matchingFound = makeReport({
+    id: "f1",
+    type: "found",
+    ownerId: "u2",
+    title: "Sony Headphones WH-1000XM5",
+    locationArea: "Central Station",
+    locationLandmark: "Hall 24 desk",
+  });
+  const unrelatedFound = makeReport({
+    id: "f2",
+    type: "found",
+    ownerId: "u3",
+    title: "Silver Toyota Car Key",
+    category: "Keys",
+    description: "Metal car key fob with red lanyard",
+    extractedAttributes: {
+      colors: ["Silver", "Red"],
+      material: "Metal",
+      brandOrModel: "Toyota",
+      distinguishingMarks: [],
+      summary: "Silver car key",
+      extractionMode: "manual",
+    },
+    locationArea: "North Parking Garage",
+    locationLandmark: "Level 3",
+  });
+
+  const goodSubs = computeDeterministicSubScores(lost, matchingFound);
+  const badSubs = computeDeterministicSubScores(lost, unrelatedFound);
+  const goodScore = computeWeightedScore(goodSubs);
+  const badScore = computeWeightedScore(badSubs);
+
+  assert.equal(goodSubs.category, 1);
+  assert.ok(goodScore >= MATCHING_THRESHOLDS.candidateMin);
+  assert.ok(badScore < MATCHING_THRESHOLDS.candidateMin);
+  assert.match(
+    buildFallbackExplanation(lost, matchingFound, goodSubs),
+    /Human ownership verification is still required/i
+  );
+
+  const sameSubs = computeDeterministicSubScores(
+    lost,
+    makeReport({ type: "found", eventDate: "2026-12-10T14:00:00.000Z" })
+  );
+  const staleSubs = computeDeterministicSubScores(
+    lost,
+    makeReport({ type: "found", eventDate: "2026-11-01T10:00:00.000Z" })
+  );
+  assert.ok(sameSubs.time > staleSubs.time);
+});
+
+test("evaluateAnswersFallback scores partial, empty, and strong owner recall cleanly", () => {
+  const noClues = evaluateAnswersFallback([], ["anything"]);
+  assert.equal(noClues.score, SCORING_CONFIG.fallbackNoCluesScore);
+  assert.equal(noClues.verdict, "uncertain");
+
   const clues = [
     { promptHint: "Engraved initials inside band", expectedDetail: "Initials D.K. 2024" },
     { promptHint: "Keychain charm attached", expectedDetail: "Red enamel fox charm" },
   ];
+
+  const skippedAll = evaluateAnswersFallback(clues, ["(Cannot recall this detail)", "  "]);
+  assert.equal(skippedAll.verdict, "unlikely");
+  assert.equal(skippedAll.score, SCORING_CONFIG.fallbackNoAnswersScore);
 
   const partialUncertain = evaluateAnswersFallback(clues, ["silver band metal", ""]);
   assert.notEqual(partialUncertain.verdict, "likely_owner");
@@ -169,9 +294,16 @@ test("evaluateAnswersFallback differentiates likely_owner, uncertain, and unlike
   ]);
   assert.equal(strongOwner.verdict, "likely_owner");
   assert.ok(strongOwner.score >= MATCHING_THRESHOLDS.candidateMin);
+
+  const accuratePartial = evaluateAnswersFallback(clues, [
+    "Initials D.K. 2024 inside band",
+    "(Cannot recall this detail)",
+  ]);
+  assert.equal(accuratePartial.verdict, "likely_owner");
+  assert.ok(accuratePartial.score >= SCORING_CONFIG.fallbackLikelyVerdictMin);
 });
 
-test("Validation helpers enforce image limits, case prefixes, and owner name redaction", () => {
+test("Validation helpers enforce image limits, FIELD_LIMITS, dates, case prefixes & PII redaction", () => {
   assert.equal(validateImageUpload("image/gif", 1024).valid, false);
   assert.equal(validateImageUpload("image/png", 0).valid, false);
   assert.equal(validateImageUpload("image/webp", 2048).valid, true);
@@ -182,43 +314,125 @@ test("Validation helpers enforce image limits, case prefixes, and owner name red
   assert.equal(sanitizeText("  abc  ", 2), "ab");
   assert.equal(formatPublicOwnerName("jordan"), "jordan");
   assert.equal(formatPublicOwnerName("maya-lin"), "maya L.");
+
+  const clues = sanitizeClues([
+    { promptHint: " a ".repeat(150), expectedDetail: "b".repeat(400) },
+    { promptHint: "   ", expectedDetail: "ignored blank prompt" },
+    { promptHint: "Q2", expectedDetail: "A2" },
+    { promptHint: "Q3", expectedDetail: "A3" },
+    { promptHint: "Q4", expectedDetail: "exceeds maxClues" },
+  ]);
+  assert.equal(clues.length, FIELD_LIMITS.maxClues);
+  assert.ok(clues[0].promptHint.length <= FIELD_LIMITS.clueHint);
+  assert.ok(clues[0].expectedDetail.length <= FIELD_LIMITS.clueDetail);
+
+  const attrs = sanitizeExtractedAttributes({
+    colors: new Array(25).fill("Cobalt Blue"),
+    material: "x".repeat(300),
+    brandOrModel: "Sony",
+    distinguishingMarks: ["  Scratch  ", ""],
+    summary: "s".repeat(1500),
+    extractionMode: "bogus",
+  });
+  assert.equal(attrs.colors.length, FIELD_LIMITS.maxColors);
+  assert.equal(attrs.material.length, FIELD_LIMITS.material);
+  assert.equal(attrs.distinguishingMarks.length, 1);
+  assert.equal(attrs.summary.length, FIELD_LIMITS.summary);
+  assert.equal(attrs.extractionMode, "manual");
+
+  assert.equal(getLocalDateTimeInputValue(new Date(2026, 11, 10, 9, 5)), "2026-12-10T09:05");
+  assert.equal(Number.isNaN(new Date(toSafeIsoDate("2026-12-10T09:05")).getTime()), false);
+  assert.equal(Number.isNaN(new Date(toSafeIsoDate("invalid-date")).getTime()), false);
+  assert.equal(normalizeCategory("electronics"), "Electronics");
+  assert.equal(normalizeCategory("Unknown Category"), "Other");
 });
 
-test("Deterministic scoring maintains constant linear efficiency across 500 pair evaluations", () => {
-  const lostItems = Array.from({ length: 50 }, (_, idx) =>
-    makeReport({
-      id: `l-${idx}`,
-      title: `Blue Water Bottle Model ${idx}`,
-      description: "Insulated stainless steel hydro flask bottle with dent on base",
-      locationArea: "Student Union",
-      locationLandmark: "Table 4 near cafe counter",
-    })
-  );
-  const foundItems = Array.from({ length: 10 }, (_, idx) =>
-    makeReport({
-      id: `f-${idx}`,
-      type: "found",
-      title: `Insulated Blue Hydro Bottle ${idx}`,
-      description: "Steel bottle left near student union cafe table 4",
-      locationArea: "Student Union",
-      locationLandmark: "Cafe counter",
-    })
-  );
+test("Deterministic scoring scales linearly O(n) with constant per-pair efficiency across batches", () => {
+  const lost = makeSampleReport(0, "lost");
 
-  const startedAt = performance.now();
-  let evaluatedCount = 0;
-  for (const lost of lostItems) {
-    for (const found of foundItems) {
-      const sub = computeDeterministicSubScores(lost, found);
-      computeWeightedScore(sub);
-      computeDescriptionScore(lost, found);
-      computeLocationScore(lost, found);
-      evaluatedCount += 1;
+  function measureBatch(size) {
+    const candidates = Array.from({ length: size }, (_, idx) =>
+      makeSampleReport(idx + 1, "found")
+    );
+    const startNs = process.hrtime.bigint();
+    let highMatches = 0;
+    for (const candidate of candidates) {
+      const subScores = computeDeterministicSubScores(lost, candidate);
+      const weighted = computeWeightedScore(subScores);
+      assert.ok(weighted >= 0 && weighted <= 1);
+      if (weighted >= MATCHING_THRESHOLDS.candidateMin) {
+        highMatches += 1;
+      }
+    }
+    const elapsedMs = Number(process.hrtime.bigint() - startNs) / 1_000_000;
+    return { elapsedMs, perPairMs: elapsedMs / size, highMatches };
+  }
+
+  measureBatch(100);
+  const small = measureBatch(250);
+  const large = measureBatch(1500);
+
+  assert.ok(small.highMatches > 0);
+  assert.ok(large.highMatches > small.highMatches);
+  assert.ok(
+    large.elapsedMs < 350,
+    `Expected linear batch runtime < 350ms for 1,500 pairs, observed ${large.elapsedMs.toFixed(2)}ms`
+  );
+  assert.ok(
+    large.perPairMs <= Math.max(0.25, small.perPairMs * 3.5),
+    `Expected O(n) constant per-pair time (small=${small.perPairMs.toFixed(4)}ms, large=${large.perPairMs.toFixed(4)}ms)`
+  );
+  assert.ok(computeDescriptionScore(lost, makeSampleReport(5, "found")) > 0.2);
+  assert.equal(computeLocationScore(lost, makeSampleReport(0, "found")), 1);
+  assert.ok(computeVisualScore(lost, makeSampleReport(0, "found")) > 0.7);
+});
+
+test("Verification question generation never leaks secret answers and Gemini prompt builders preserve roles", async () => {
+  const prevGeminiKey = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+
+  try {
+    const secretClues = [
+      { promptHint: "Backplate engraving", expectedDetail: "ZEBRA-9941" },
+      { promptHint: "Inside pocket contents", expectedDetail: "crimson transit metro card" },
+    ];
+    const { questions, mode } = await generateVerificationQuestions(
+      secretClues,
+      "Black Sony Headphones",
+      "Electronics"
+    );
+    assert.equal(mode, "deterministic-fallback");
+    assert.equal(questions.length, 2);
+
+    const joined = questions.join(" ").toLowerCase();
+    assert.equal(joined.includes("zebra-9941"), false);
+    assert.equal(joined.includes("crimson"), false);
+    assert.equal(joined.includes("metro"), false);
+  } finally {
+    if (prevGeminiKey !== undefined) {
+      process.env.GEMINI_API_KEY = prevGeminiKey;
     }
   }
-  const elapsedMs = performance.now() - startedAt;
 
-  assert.equal(evaluatedCount, 500);
-  assert.ok(elapsedMs < 1500, `500 evaluations exceeded efficiency ceiling: ${elapsedMs.toFixed(1)}ms`);
-  assert.ok(Math.abs(Object.values(MATCHING_WEIGHTS).reduce((a, b) => a + b, 0) - 1) < 1e-9);
+  const lost = makeSampleReport(0, "lost");
+  const found = makeSampleReport(5, "found");
+  const sub = computeDeterministicSubScores(lost, found);
+  assert.match(buildImageAnalysisPrompt(), /suggestedCategory/);
+  assert.match(buildMatchEvaluationPrompt(lost, found, sub), /LOST REPORT:/);
+  assert.match(
+    buildQuestionGenerationPrompt(
+      [{ promptHint: "Zipper color", expectedDetail: "teal" }],
+      lost.title,
+      lost.category
+    ),
+    /WITHOUT leaking/i
+  );
+  assert.match(
+    buildAnswerEvaluationPrompt(
+      [{ promptHint: "Zipper color", expectedDetail: "teal" }],
+      ["What color is the inner zipper?"],
+      ["teal blue"]
+    ),
+    /ADVISORY ownership verification/i
+  );
 });

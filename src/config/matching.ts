@@ -67,6 +67,8 @@ export const SCORING_CONFIG = {
   explanationThresholdDescription: 0.4,
   explanationThresholdLocation: 0.4,
   explanationThresholdTime: 0.7,
+  preFilterMinBaseline: 0.2,
+  preFilterMinArrayLength: 3,
 } as const;
 
 export const DEFAULT_GEMINI_MODEL =

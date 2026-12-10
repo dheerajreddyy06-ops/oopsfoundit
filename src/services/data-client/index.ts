@@ -16,20 +16,20 @@ export {
   markNotificationsRead,
   uploadImageFile,
   upsertUserProfile,
-} from "./data-client/shared";
+} from "./shared";
 
 export {
   getUserDashboardData,
   listPublicReports,
   listPublicReportsPage,
-} from "./data-client/queries";
+} from "./queries";
 
 export {
   type CreateReportInput,
   claimFoundReportDirectly,
   createReportAndRunMatching,
   runMatchScanForReport,
-} from "./data-client/reports";
+} from "./reports";
 
 export {
   getMatchBundle,
@@ -37,4 +37,4 @@ export {
   requestOwnershipVerification,
   submitFinderDecision,
   submitVerificationAnswers,
-} from "./data-client/verification";
+} from "./verification";

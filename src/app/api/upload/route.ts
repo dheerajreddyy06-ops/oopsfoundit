@@ -4,15 +4,15 @@
  * before persisting through the Vercel Blob or local disk storage adapter.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { RATE_LIMITS } from "@/config/limits";
+import { API_ENDPOINTS, RATE_LIMITS } from "@/config/limits";
 import { guardApiRoute } from "@/services/api-guard";
 import { uploadItemImage } from "@/services/storage";
-import { createSafeErrorBody } from "@/utils/api-security";
+import { createSafeErrorBody, noStoreInit } from "@/utils/api-security";
 import { logApiEvent } from "@/utils/logger";
 
 export async function POST(req: NextRequest) {
   const guard = await guardApiRoute(req, {
-    route: "/api/upload",
+    route: API_ENDPOINTS.upload,
     ratePrefix: "upload",
     rateLimit: RATE_LIMITS.upload,
     rateLimitMessage: (s) => `Too many uploads. Please wait ${s}s.`,
@@ -27,41 +27,41 @@ export async function POST(req: NextRequest) {
     if (!(file instanceof File)) {
       return NextResponse.json(
         { error: "No image file provided." },
-        { status: 400 }
+        noStoreInit(400)
       );
     }
 
     const result = await uploadItemImage(file);
     logApiEvent({
-      route: "/api/upload",
+      route: API_ENDPOINTS.upload,
       requestId,
       uid: caller!.uid,
       status: 200,
       latencyMs: Date.now() - startedAt,
       mode: result.storageMode,
     });
-    return NextResponse.json(result);
+    return NextResponse.json(result, noStoreInit(200));
   } catch (err) {
     const rawMsg = err instanceof Error ? err.message : "";
     const isClientInputError =
       rawMsg.startsWith("Unsupported file format") ||
       rawMsg.startsWith("Image size must") ||
-      rawMsg.startsWith("Uploaded image content");
+      rawMsg.startsWith("Uploaded file content");
 
     if (isClientInputError) {
       logApiEvent({
-        route: "/api/upload",
+        route: API_ENDPOINTS.upload,
         requestId,
         uid: caller!.uid,
         status: 400,
         latencyMs: Date.now() - startedAt,
         meta: { errorCode: "invalid_image_input" },
       });
-      return NextResponse.json({ error: rawMsg }, { status: 400 });
+      return NextResponse.json({ error: rawMsg }, noStoreInit(400));
     }
 
     const safe = createSafeErrorBody({
-      route: "/api/upload",
+      route: API_ENDPOINTS.upload,
       requestId,
       uid: caller!.uid,
       startedAt,
@@ -69,6 +69,6 @@ export async function POST(req: NextRequest) {
       publicMessage: "Image upload failed. Please try again.",
       status: 500,
     });
-    return NextResponse.json(safe.body, { status: safe.status });
+    return NextResponse.json(safe.body, noStoreInit(safe.status));
   }
 }

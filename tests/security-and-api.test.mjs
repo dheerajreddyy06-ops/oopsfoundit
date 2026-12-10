@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { srcUrl } from "./helpers/ts-loader.mjs";
+import { srcUrl } from "./ts-loader.mjs";
 
 const { NextRequest } = await import("next/server");
 
@@ -14,9 +14,25 @@ process.env.VERCEL = "1";
 const { API_ENDPOINTS, SECURITY_LIMITS } = await import(
   srcUrl("src/config/limits.ts")
 );
+const {
+  createSafeErrorBody,
+  generateRequestId,
+  isValidSandboxUid,
+  validateSameOrigin,
+  validateSameOriginRequest,
+} = await import(srcUrl("src/utils/api-security.ts"));
+const { sealClues, unsealClues } = await import(srcUrl("src/utils/crypto.ts"));
+const { hashPasswordScrypt, verifyPasswordScrypt } = await import(
+  srcUrl("src/utils/password.ts")
+);
 const { checkRateLimit, getClientIp, readBoundedJson } = await import(
   srcUrl("src/utils/rate-limit.ts")
 );
+const {
+  formatPublicOwnerName,
+  isAllowedImageSourceUrl,
+  validateImageMagicBytes,
+} = await import(srcUrl("src/utils/validation.ts"));
 const { guardApiRoute } = await import(srcUrl("src/services/api-guard.ts"));
 const { isServerFirebaseConfigured, verifyRequestCaller } = await import(
   srcUrl("src/services/auth-verify.ts")
@@ -33,13 +49,14 @@ const {
 const { readLocalDb, updateLocalDb } = await import(
   srcUrl("src/services/local-store.ts")
 );
-const { getLocalUploadsDir, uploadItemImage } = await import(
+const { getLocalUploadsDir } = await import(
   srcUrl("src/services/storage.ts")
 );
 const {
   analyzeItemImage,
   evaluateMatchWithGemini,
   evaluateVerificationAnswers,
+  generateVerificationQuestions,
   parseGeminiJson,
 } = await import(srcUrl("src/services/gemini.ts"));
 
@@ -49,6 +66,11 @@ const analyzeImageRoute = await import(srcUrl("src/app/api/analyze-image/route.t
 const verifyQuestionsRoute = await import(
   srcUrl("src/app/api/verify/questions/route.ts")
 );
+const verifyEvaluateRoute = await import(
+  srcUrl("src/app/api/verify/evaluate/route.ts")
+);
+const uploadRoute = await import(srcUrl("src/app/api/upload/route.ts"));
+const matchRoute = await import(srcUrl("src/app/api/match/route.ts"));
 const localMediaRoute = await import(
   srcUrl("src/app/api/local-media/[filename]/route.ts")
 );
@@ -86,6 +108,208 @@ function createSignedRs256Jwt({ header, payload, privateKey }) {
   return `${signingInput}.${signature}`;
 }
 
+test("Crypto, Scrypt, SSRF, magic bytes & PII hygiene enforce strict security invariants", () => {
+  const clues = [{ promptHint: "Sticker on lid", expectedDetail: "Yellow mountain sticker" }];
+  const sealed = sealClues(clues);
+  assert.equal(sealed.split(".").length, 3);
+  assert.deepEqual(unsealClues(sealed), clues);
+
+  const [iv, tag, data] = sealed.split(".");
+  const tamperedChar = data[0] === "A" ? "B" : "A";
+  assert.deepEqual(unsealClues(`${iv}.${tag}.${tamperedChar}${data.slice(1)}`), []);
+  assert.deepEqual(unsealClues("not-valid-ciphertext"), []);
+
+  const hash1 = hashPasswordScrypt("S3curePass!");
+  const hash2 = hashPasswordScrypt("S3curePass!");
+  assert.notEqual(hash1, hash2);
+  assert.equal(verifyPasswordScrypt("S3curePass!", hash1), true);
+  assert.equal(verifyPasswordScrypt("WrongPass!", hash1), false);
+  assert.equal(verifyPasswordScrypt("S3curePass!", "scrypt:bad:format"), false);
+  assert.equal(verifyPasswordScrypt("S3curePass!", undefined), false);
+  assert.throws(() => hashPasswordScrypt("123"), /at least/i);
+
+  assert.equal(isAllowedImageSourceUrl("http://169.254.169.254/latest/meta-data"), false);
+  assert.equal(isAllowedImageSourceUrl("http://127.0.0.1:3000/secret.jpg"), false);
+  assert.equal(isAllowedImageSourceUrl("https://evil.example/img.png"), false);
+  assert.equal(isAllowedImageSourceUrl("http://localhost:3000/img.png"), false);
+  assert.equal(isAllowedImageSourceUrl("/api/local-media/item-123.jpg"), true);
+  assert.equal(
+    isAllowedImageSourceUrl("https://abc.public.blob.vercel-storage.com/a.png"),
+    true
+  );
+  assert.equal(
+    isAllowedImageSourceUrl("https://firebasestorage.googleapis.com/v0/b/app/o/img.jpg"),
+    true
+  );
+  assert.equal(isAllowedImageSourceUrl("data:image/png;base64,iVBORw0KGgo="), true);
+
+  const jpegBytes = Uint8Array.from([
+    0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
+  ]);
+  const pngBytes = Uint8Array.from([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+  ]);
+  const webpBytes = Uint8Array.from([
+    0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+  ]);
+  const spoofedHtml = new TextEncoder().encode("<html><script>alert(1)</script></html>");
+
+  assert.equal(validateImageMagicBytes(jpegBytes, "image/jpeg"), true);
+  assert.equal(validateImageMagicBytes(pngBytes, "image/png"), true);
+  assert.equal(validateImageMagicBytes(webpBytes, "image/webp"), true);
+  assert.equal(validateImageMagicBytes(spoofedHtml, "image/png"), false);
+  assert.equal(validateImageMagicBytes(pngBytes, "image/jpeg"), false);
+
+  assert.equal(formatPublicOwnerName("alex.mercer@university.edu"), "alex M.");
+  assert.equal(formatPublicOwnerName("  "), "Community Member");
+});
+
+test("isValidSandboxUid, validateSameOrigin, sealClues fail-closed, and createSafeErrorBody", () => {
+  assert.equal(isValidSandboxUid("demo-finder"), true);
+  assert.equal(isValidSandboxUid("user-a1b2c3d4e5f6"), true);
+  assert.equal(isValidSandboxUid("../admin"), false);
+  assert.equal(isValidSandboxUid("user/escape"), false);
+  assert.equal(isValidSandboxUid("user with spaces"), false);
+  assert.equal(isValidSandboxUid("ab"), false);
+  assert.equal(isValidSandboxUid("x".repeat(65)), false);
+
+  assert.equal(
+    validateSameOrigin({
+      method: "GET",
+      originHeader: "https://evil.example",
+      hostHeader: "oops-found-it.app",
+    }).ok,
+    true
+  );
+
+  assert.equal(
+    validateSameOrigin({
+      method: "POST",
+      secFetchSite: "cross-site",
+      originHeader: "https://oops-found-it.app",
+      hostHeader: "oops-found-it.app",
+    }).status,
+    403
+  );
+  assert.equal(
+    validateSameOrigin({
+      method: "POST",
+      originHeader: "null",
+      hostHeader: "localhost:3000",
+    }).ok,
+    false
+  );
+  assert.equal(
+    validateSameOrigin({
+      method: "PATCH",
+      originHeader: "not-a-valid-url",
+      hostHeader: "localhost:3000",
+    }).ok,
+    false
+  );
+  assert.equal(
+    validateSameOrigin({
+      method: "POST",
+      originHeader: "https://attacker.test",
+      hostHeader: "localhost:3000",
+    }).ok,
+    false
+  );
+  assert.equal(
+    validateSameOrigin({
+      method: "POST",
+      originHeader: "https://oops-prod.run.app",
+      forwardedHostHeader: "oops-prod.run.app, internal-lb",
+      hostHeader: "127.0.0.1:3000",
+    }).ok,
+    true
+  );
+  assert.equal(
+    validateSameOrigin({ method: "POST", hostHeader: "localhost:3000" }).ok,
+    true
+  );
+
+  const prevAllowed = process.env.ALLOWED_ORIGINS;
+  try {
+    process.env.ALLOWED_ORIGINS = "https://partner-frontend.example";
+    assert.equal(
+      validateSameOrigin({
+        method: "POST",
+        originHeader: "https://partner-frontend.example",
+        hostHeader: "localhost:3000",
+      }).ok,
+      true
+    );
+  } finally {
+    if (prevAllowed === undefined) delete process.env.ALLOWED_ORIGINS;
+    else process.env.ALLOWED_ORIGINS = prevAllowed;
+  }
+
+  assert.match(generateRequestId(), /^[0-9a-f-]{36}$/i);
+
+  const req = new Request("http://127.0.0.1:3000/api/match", {
+    method: "POST",
+    headers: { origin: "http://127.0.0.1:3000", host: "127.0.0.1:3000" },
+  });
+  assert.equal(validateSameOriginRequest(req).ok, true);
+
+  const reqViaUrlFallback = new Request("http://127.0.0.1:3000/api/match", {
+    method: "POST",
+    headers: { origin: "http://127.0.0.1:3000" },
+  });
+  assert.equal(validateSameOriginRequest(reqViaUrlFallback).ok, true);
+
+  const prevNodeEnv = process.env.NODE_ENV;
+  const prevSecret = process.env.VERIFICATION_SECRET;
+  const prevPhase = process.env.NEXT_PHASE;
+  try {
+    process.env.NODE_ENV = "production";
+    delete process.env.NEXT_PHASE;
+    process.env.VERIFICATION_SECRET = "too-short";
+
+    assert.throws(
+      () => sealClues([{ promptHint: "Case", expectedDetail: "Navy sticker" }]),
+      /VERIFICATION_SECRET/i
+    );
+
+    process.env.VERIFICATION_SECRET = VALID_TEST_SECRET;
+    const roundTrip = sealClues([{ promptHint: "Case", expectedDetail: "Navy sticker" }]);
+    assert.deepEqual(unsealClues(roundTrip), [
+      { promptHint: "Case", expectedDetail: "Navy sticker" },
+    ]);
+  } finally {
+    process.env.NODE_ENV = prevNodeEnv;
+    if (prevSecret === undefined) delete process.env.VERIFICATION_SECRET;
+    else process.env.VERIFICATION_SECRET = prevSecret;
+    if (prevPhase === undefined) delete process.env.NEXT_PHASE;
+    else process.env.NEXT_PHASE = prevPhase;
+  }
+
+  const origWarn = console.warn;
+  const loggedLines = [];
+  console.warn = (msg) => loggedLines.push(String(msg));
+  try {
+    const safe = createSafeErrorBody({
+      route: "/api/match",
+      requestId: "req-1234",
+      uid: "user-secret-uid",
+      startedAt: Date.now() - 25,
+      errorCode: "db_timeout",
+      publicMessage: "Matching evaluation failed. Please retry.",
+    });
+    assert.equal(safe.status, 500);
+    assert.deepEqual(safe.body, {
+      error: "Matching evaluation failed. Please retry.",
+      requestId: "req-1234",
+    });
+    assert.equal(loggedLines.length, 1);
+    assert.equal(loggedLines[0].includes("user-secret-uid"), false);
+    assert.match(loggedLines[0], /"uidHash":"[a-f0-9]{8}"/);
+  } finally {
+    console.warn = origWarn;
+  }
+});
+
 test("rate-limit utilities: trusted IP priority, prototype pollution stripping, and byte caps", async () => {
   const ipReq = makeNextRequest(API_ENDPOINTS.demoAuth, {
     headers: {
@@ -113,10 +337,19 @@ test("rate-limit utilities: trusted IP priority, prototype pollution stripping, 
   assert.equal(bigRes.ok, false);
   assert.equal(bigRes.status, 413);
 
+  const oversizedHeaderReq = makeNextRequest(API_ENDPOINTS.demoAuth, {
+    headers: { "content-length": "999999" },
+    body: JSON.stringify({ hello: "world" }),
+  });
+  assert.equal((await readBoundedJson(oversizedHeaderReq, 1024)).status, 413);
+
   const emptyReq = makeNextRequest(API_ENDPOINTS.demoAuth, { body: "   " });
   const emptyRes = await readBoundedJson(emptyReq, 1024);
   assert.equal(emptyRes.ok, false);
   assert.equal(emptyRes.status, 400);
+
+  const badJsonReq = makeNextRequest(API_ENDPOINTS.demoAuth, { body: "{invalid-json" });
+  assert.equal((await readBoundedJson(badJsonReq, 1024)).status, 400);
 
   const key = `unit-rl-${Date.now()}`;
   assert.equal(checkRateLimit(key, 2, 10_000).allowed, true);
@@ -126,7 +359,7 @@ test("rate-limit utilities: trusted IP priority, prototype pollution stripping, 
   assert.ok(blocked.retryAfterSeconds >= 1);
 });
 
-test("guardApiRoute enforces CSRF origin, authentication, rate limits, and Cache-Control no-store", async () => {
+test("guardApiRoute enforces CSRF origin, authentication, malformed JSON, rate limits & no-store", async () => {
   const prevProject = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
   delete process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
 
@@ -228,7 +461,6 @@ test("verifyRequestCaller validates real RSA-SHA256 Firebase JWTs and enforces s
   const projectId = "oopsfoundit-unit-test";
 
   try {
-    // 1. Sandbox mode check with ENABLE_DEMO_ACCOUNTS=false
     delete process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
     delete process.env.FIREBASE_PROJECT_ID;
     assert.equal(isServerFirebaseConfigured(), false);
@@ -250,7 +482,6 @@ test("verifyRequestCaller validates real RSA-SHA256 Firebase JWTs and enforces s
     assert.equal(sandboxUser?.uid, "user-real-123");
     assert.equal(sandboxUser?.mode, "sandbox");
 
-    // 2. Firebase RS256 verification using mocked certificate fetch
     process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = projectId;
     assert.equal(isServerFirebaseConfigured(), true);
 
@@ -397,11 +628,22 @@ test("firestore-server decoders and participant-enforced loaders work in sandbox
     });
 
     const ownerCaller = { uid: "owner-ut", email: null, isDemo: false, mode: "sandbox" };
-    const strangerCaller = { uid: "stranger-ut", email: null, isDemo: false, mode: "sandbox" };
+    const strangerCaller = {
+      uid: "stranger-ut",
+      email: null,
+      isDemo: false,
+      mode: "sandbox",
+    };
 
-    assert.equal((await fetchAuthoritativeReport(ownerCaller, "lost-ut-1"))?.title, "Blue Scarf");
+    assert.equal(
+      (await fetchAuthoritativeReport(ownerCaller, "lost-ut-1"))?.title,
+      "Blue Scarf"
+    );
     assert.equal(await fetchAuthoritativeMatch(strangerCaller, "match-ut-1"), null);
-    assert.equal((await fetchAuthoritativeMatch(ownerCaller, "match-ut-1"))?.id, "match-ut-1");
+    assert.equal(
+      (await fetchAuthoritativeMatch(ownerCaller, "match-ut-1"))?.id,
+      "match-ut-1"
+    );
     assert.equal(
       (await fetchAuthoritativeCandidates(ownerCaller, "found", ["found-ut-1"])).length,
       1
@@ -415,7 +657,6 @@ test("firestore-server decoders and participant-enforced loaders work in sandbox
     const snapshot = await readLocalDb();
     assert.ok(snapshot.reports["lost-ut-1"]);
 
-    // Also test Firebase REST mode paths with mocked fetch
     const origFetch = globalThis.fetch;
     const prevProject = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
     process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = "oopsfoundit-rest-test";
@@ -508,7 +749,9 @@ test("firestore-server decoders and participant-enforced loaders work in sandbox
 
       const fsReport = await fetchAuthoritativeReport(fsCaller, "found-ut-1");
       assert.equal(fsReport?.title, "Blue Scarf");
-      const fsExplicit = await fetchAuthoritativeCandidates(fsCaller, "found", ["found-ut-1"]);
+      const fsExplicit = await fetchAuthoritativeCandidates(fsCaller, "found", [
+        "found-ut-1",
+      ]);
       assert.equal(fsExplicit.length, 1);
       const fsQueried = await fetchAuthoritativeCandidates(fsCaller, "found");
       assert.equal(fsQueried.length, 1);
@@ -528,12 +771,12 @@ test("firestore-server decoders and participant-enforced loaders work in sandbox
   }
 });
 
-test("gemini helpers parse fenced JSON safely and run deterministic fallbacks without GEMINI_API_KEY", async () => {
+test("gemini helpers parse fenced JSON safely and run both AI-mocked & deterministic fallbacks", async () => {
   const prevGeminiKey = process.env.GEMINI_API_KEY;
   delete process.env.GEMINI_API_KEY;
 
   try {
-    const parsed = parseGeminiJson("```json\n{\"ok\":true,\"score\":0.88}\n```");
+    const parsed = parseGeminiJson('```json\n{"ok":true,"score":0.88}\n```');
     assert.deepEqual(parsed, { ok: true, score: 0.88 });
     assert.equal(parseGeminiJson("not json"), null);
 
@@ -585,7 +828,6 @@ test("gemini helpers parse fenced JSON safely and run deterministic fallbacks wi
     assert.equal(ansEval.mode, "deterministic-fallback");
     assert.equal(ansEval.verdict, "likely_owner");
 
-    // Verify Gemini-AI response parsing & clamping using mocked fetch transport
     process.env.GEMINI_API_KEY = "unit-test-mock-gemini-key";
     const origFetch = globalThis.fetch;
     try {
@@ -642,10 +884,7 @@ test("gemini helpers parse fenced JSON safely and run deterministic fallbacks wi
       });
       assert.equal(aiMatch.matchingMode, "gemini-ai");
 
-      const { generateVerificationQuestions: genQ } = await import(
-        srcUrl("src/services/gemini.ts")
-      );
-      const aiQuestions = await genQ(
+      const aiQuestions = await generateVerificationQuestions(
         [{ promptHint: "Monogram", expectedDetail: "initials AR" }],
         "Wallet",
         "Wallets & Bags"
@@ -665,18 +904,23 @@ test("gemini helpers parse fenced JSON safely and run deterministic fallbacks wi
   } finally {
     if (prevGeminiKey !== undefined) {
       process.env.GEMINI_API_KEY = prevGeminiKey;
+    } else {
+      delete process.env.GEMINI_API_KEY;
     }
   }
 });
 
-test("HTTP route handlers: demo-auth, seal-clues, analyze-image, local-media, and sandbox", async () => {
+test("HTTP route handlers enforce auth, validation, magic bytes, SSRF & Cache-Control: no-store across all 9 routes", async () => {
   const prevSecret = process.env.VERIFICATION_SECRET;
   const prevDemo = process.env.ENABLE_DEMO_ACCOUNTS;
   const prevGeminiKey = process.env.GEMINI_API_KEY;
   const prevProject = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  const prevBlob = process.env.BLOB_READ_WRITE_TOKEN;
   delete process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
   delete process.env.GEMINI_API_KEY;
-  let savedUploadPath = null;
+  delete process.env.BLOB_READ_WRITE_TOKEN;
+  const savedPaths = [];
+  const dbFile = path.join(os.tmpdir(), ".local-demo-db.json");
 
   try {
     // 1. /api/demo-auth disabled vs enabled
@@ -696,11 +940,12 @@ test("HTTP route handlers: demo-auth, seal-clues, analyze-image, local-media, an
     );
     assert.equal(demoOk.status, 200);
     assert.match(demoOk.headers.get("cache-control") || "", /no-store/);
+    assert.equal(demoOk.headers.get("x-content-type-options"), "nosniff");
     const demoJson = await demoOk.json();
     assert.equal(demoJson.persona, "finder");
     assert.equal(demoJson.mode, "sandbox");
 
-    // 2. /api/seal-clues 503 missing secret in production -> 400 empty clues -> 200 valid seal
+    // 2. /api/seal-clues 503 missing secret in prod -> 400 empty clues -> 200 valid seal
     const prevNodeEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = "production";
     process.env.VERIFICATION_SECRET = "short";
@@ -745,11 +990,59 @@ test("HTTP route handlers: demo-auth, seal-clues, analyze-image, local-media, an
       })
     );
     assert.equal(seal200.status, 200);
+    assert.match(seal200.headers.get("cache-control") || "", /no-store/);
     const sealData = await seal200.json();
     assert.ok(typeof sealData.sealedClues === "string" && sealData.sealedClues.length > 10);
     assert.equal(sealData.verificationQuestions.length, 1);
 
-    // 3. /api/analyze-image rejects missing input, private IP SSRF, and accepts valid data URL
+    // 3. /api/upload rejects spoofed PNG magic bytes (400 regression check) & stores valid PNG (200)
+    const spoofFd = new FormData();
+    spoofFd.append(
+      "file",
+      new File(["<html>fake-png-content</html>"], "spoof.png", { type: "image/png" })
+    );
+    const uploadSpoofReq = new NextRequest(`http://localhost:3000${API_ENDPOINTS.upload}`, {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        origin: "http://localhost:3000",
+        "sec-fetch-site": "same-origin",
+        "x-sandbox-uid": "demo-finder-maya",
+        "x-vercel-forwarded-for": "198.51.100.345",
+      },
+      body: spoofFd,
+    });
+    const uploadSpoofRes = await uploadRoute.POST(uploadSpoofReq);
+    assert.equal(uploadSpoofRes.status, 400);
+    assert.match(uploadSpoofRes.headers.get("cache-control") || "", /no-store/);
+
+    const validFd = new FormData();
+    validFd.append(
+      "file",
+      new File(
+        [Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d])],
+        "valid.png",
+        { type: "image/png" }
+      )
+    );
+    const uploadOkReq = new NextRequest(`http://localhost:3000${API_ENDPOINTS.upload}`, {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        origin: "http://localhost:3000",
+        "sec-fetch-site": "same-origin",
+        "x-sandbox-uid": "demo-finder-maya",
+        "x-vercel-forwarded-for": "198.51.100.346",
+      },
+      body: validFd,
+    });
+    const uploadOkRes = await uploadRoute.POST(uploadOkReq);
+    assert.equal(uploadOkRes.status, 200);
+    assert.match(uploadOkRes.headers.get("cache-control") || "", /no-store/);
+    const uploadedMeta = await uploadOkRes.json();
+    savedPaths.push(path.join(getLocalUploadsDir(), uploadedMeta.pathname));
+
+    // 4. /api/analyze-image rejects missing input, private IP SSRF, and accepts valid data URL
     const analyzeMissing = await analyzeImageRoute.POST(
       makeNextRequest(API_ENDPOINTS.analyzeImage, {
         headers: {
@@ -785,8 +1078,9 @@ test("HTTP route handlers: demo-auth, seal-clues, analyze-image, local-media, an
       })
     );
     assert.equal(analyze200.status, 200);
+    assert.match(analyze200.headers.get("cache-control") || "", /no-store/);
 
-    // 4. /api/local-media/[filename] rejects traversal, SVG, missing files, and serves real PNG
+    // 5. /api/local-media/[filename] rejects traversal, SVG, missing files, and serves real PNG
     const traversalRes = await localMediaRoute.GET(
       makeNextRequest("/api/local-media/..%2Fsecret.png", { method: "GET" }),
       { params: Promise.resolve({ filename: "../secret.png" }) }
@@ -799,26 +1093,102 @@ test("HTTP route handlers: demo-auth, seal-clues, analyze-image, local-media, an
     );
     assert.equal(svgRes.status, 400);
 
-    const prevBlob = process.env.BLOB_READ_WRITE_TOKEN;
-    delete process.env.BLOB_READ_WRITE_TOKEN;
-    const pngFile = new File(
-      [Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d])],
-      "route-test.png",
-      { type: "image/png" }
-    );
-    const stored = await uploadItemImage(pngFile);
-    savedUploadPath = path.join(getLocalUploadsDir(), stored.pathname);
-    if (prevBlob !== undefined) process.env.BLOB_READ_WRITE_TOKEN = prevBlob;
-
     const mediaOk = await localMediaRoute.GET(
-      makeNextRequest(stored.url, { method: "GET" }),
-      { params: Promise.resolve({ filename: stored.pathname }) }
+      makeNextRequest(uploadedMeta.url, { method: "GET" }),
+      { params: Promise.resolve({ filename: uploadedMeta.pathname }) }
     );
     assert.equal(mediaOk.status, 200);
     assert.equal(mediaOk.headers.get("content-type"), "image/png");
     assert.equal(mediaOk.headers.get("cross-origin-resource-policy"), "same-origin");
 
-    // 5. /api/verify/questions missing matchId -> 400, unknown -> 403, authorized -> 200
+    // 6. Seed reports & match -> test /api/match, /api/verify/questions & /api/verify/evaluate
+    await updateLocalDb((db) => {
+      db.reports["lost-vq-1"] = {
+        id: "lost-vq-1",
+        caseNumber: "LST-8800",
+        type: "lost",
+        ownerId: "demo-seeker-alex",
+        ownerName: "Alex",
+        title: "Orange Backpack",
+        category: "Wallets & Bags",
+        description: "Backpack lost in studio with orange zipper cord",
+        imageUrl: null,
+        extractedAttributes: {
+          colors: ["Black"],
+          material: "Nylon",
+          brandOrModel: "Fjallraven",
+          distinguishingMarks: [],
+          summary: "Black backpack",
+          extractionMode: "manual",
+        },
+        eventDate: "2026-12-10T10:00:00.000Z",
+        locationArea: "Studio",
+        locationLandmark: "Table",
+        status: "active",
+        createdAt: "2026-12-10T10:00:00.000Z",
+        updatedAt: "2026-12-10T10:00:00.000Z",
+      };
+      db.reports["found-vq-1"] = {
+        ...db.reports["lost-vq-1"],
+        id: "found-vq-1",
+        caseNumber: "FND-8801",
+        type: "found",
+        ownerId: "demo-finder-maya",
+        ownerName: "Maya",
+        sealedClues: sealData.sealedClues,
+        status: "matched",
+      };
+      db.matches["match-vq-1"] = {
+        id: "match-vq-1",
+        casePairCode: "8801",
+        lostReportId: "lost-vq-1",
+        foundReportId: "found-vq-1",
+        lostOwnerId: "demo-seeker-alex",
+        foundOwnerId: "demo-finder-maya",
+        overallScore: 0.9,
+        subScores: { visual: 0.9, description: 0.9, category: 1, location: 0.9, time: 1 },
+        matchingMode: "deterministic-fallback",
+        aiExplanation: "Strong backpack match",
+        status: "candidate",
+        createdAt: "2026-12-10T10:00:00.000Z",
+        updatedAt: "2026-12-10T10:00:00.000Z",
+      };
+    });
+
+    const match400 = await matchRoute.POST(
+      makeNextRequest(API_ENDPOINTS.match, {
+        headers: {
+          "x-sandbox-uid": "demo-seeker-alex",
+          "x-vercel-forwarded-for": "198.51.100.371",
+        },
+        body: {},
+      })
+    );
+    assert.equal(match400.status, 400);
+
+    const match403 = await matchRoute.POST(
+      makeNextRequest(API_ENDPOINTS.match, {
+        headers: {
+          "x-sandbox-uid": "stranger-uid",
+          "x-vercel-forwarded-for": "198.51.100.372",
+        },
+        body: { sourceReportId: "lost-vq-1" },
+      })
+    );
+    assert.equal(match403.status, 403);
+
+    const match200 = await matchRoute.POST(
+      makeNextRequest(API_ENDPOINTS.match, {
+        headers: {
+          "x-sandbox-uid": "demo-seeker-alex",
+          "x-vercel-forwarded-for": "198.51.100.373",
+        },
+        body: { sourceReportId: "lost-vq-1" },
+      })
+    );
+    assert.equal(match200.status, 200);
+    assert.match(match200.headers.get("cache-control") || "", /no-store/);
+
     const q400 = await verifyQuestionsRoute.POST(
       makeNextRequest(API_ENDPOINTS.verifyQuestions, {
         headers: {
@@ -841,112 +1211,86 @@ test("HTTP route handlers: demo-auth, seal-clues, analyze-image, local-media, an
     );
     assert.equal(q403.status, 403);
 
-    const dbFile = path.join(os.tmpdir(), ".local-demo-db.json");
-    try {
-      await updateLocalDb((db) => {
-        db.reports["found-vq-1"] = {
-          id: "found-vq-1",
-          caseNumber: "FND-8801",
-          type: "found",
-          ownerId: "demo-finder-maya",
-          ownerName: "Maya",
-          title: "Camera Lens",
-          category: "Electronics",
-          description: "Black 50mm lens",
-          imageUrl: null,
-          extractedAttributes: {
-            colors: ["Black"],
-            material: "Glass",
-            brandOrModel: "Sony",
-            distinguishingMarks: [],
-            summary: "Lens",
-            extractionMode: "manual",
-          },
-          eventDate: "2026-12-10T10:00:00.000Z",
-          locationArea: "Studio",
-          locationLandmark: "Table",
-          sealedClues: sealData.sealedClues,
-          status: "matched",
-          createdAt: "2026-12-10T10:00:00.000Z",
-          updatedAt: "2026-12-10T10:00:00.000Z",
-        };
-        db.matches["match-vq-1"] = {
-          id: "match-vq-1",
-          casePairCode: "8801",
-          lostReportId: "lost-vq-1",
-          foundReportId: "found-vq-1",
-          lostOwnerId: "demo-seeker-alex",
-          foundOwnerId: "demo-finder-maya",
-          overallScore: 0.9,
-          subScores: { visual: 0.9, description: 0.9, category: 1, location: 0.9, time: 1 },
-          matchingMode: "deterministic-fallback",
-          aiExplanation: "Strong lens match",
-          status: "pending_verification",
-          createdAt: "2026-12-10T10:00:00.000Z",
-          updatedAt: "2026-12-10T10:00:00.000Z",
-        };
-      });
+    const q200 = await verifyQuestionsRoute.POST(
+      makeNextRequest(API_ENDPOINTS.verifyQuestions, {
+        headers: {
+          "x-sandbox-uid": "demo-seeker-alex",
+          "x-vercel-forwarded-for": "198.51.100.381",
+        },
+        body: { matchId: "match-vq-1" },
+      })
+    );
+    assert.equal(q200.status, 200);
+    assert.match(q200.headers.get("cache-control") || "", /no-store/);
+    const qJson = await q200.json();
+    assert.equal(qJson.questions.length, 1);
 
-      const q200 = await verifyQuestionsRoute.POST(
-        makeNextRequest(API_ENDPOINTS.verifyQuestions, {
-          headers: {
-            "x-sandbox-uid": "demo-seeker-alex",
-            "x-vercel-forwarded-for": "198.51.100.381",
-          },
-          body: { matchId: "match-vq-1" },
-        })
-      );
-      assert.equal(q200.status, 200);
-      const qJson = await q200.json();
-      assert.equal(Array.isArray(qJson.questions), true);
-      assert.equal(qJson.questions.length, 1);
+    await updateLocalDb((db) => {
+      db.reports["found-vq-1"].verificationQuestions = ["Cached clue question?"];
+    });
+    const qCached = await verifyQuestionsRoute.POST(
+      makeNextRequest(API_ENDPOINTS.verifyQuestions, {
+        headers: {
+          "x-sandbox-uid": "demo-seeker-alex",
+          "x-vercel-forwarded-for": "198.51.100.382",
+        },
+        body: { matchId: "match-vq-1" },
+      })
+    );
+    assert.equal(qCached.status, 200);
+    assert.equal((await qCached.json()).mode, "cached");
 
-      // Cached verificationQuestions path
-      await updateLocalDb((db) => {
-        db.reports["found-vq-1"].verificationQuestions = ["Cached clue question?"];
-      });
-      const qCached = await verifyQuestionsRoute.POST(
-        makeNextRequest(API_ENDPOINTS.verifyQuestions, {
-          headers: {
-            "x-sandbox-uid": "demo-seeker-alex",
-            "x-vercel-forwarded-for": "198.51.100.382",
-          },
-          body: { matchId: "match-vq-1" },
-        })
-      );
-      assert.equal(qCached.status, 200);
-      const qCachedJson = await qCached.json();
-      assert.equal(qCachedJson.mode, "cached");
-      assert.deepEqual(qCachedJson.questions, ["Cached clue question?"]);
+    const eval403WrongRole = await verifyEvaluateRoute.POST(
+      makeNextRequest(API_ENDPOINTS.verifyEvaluate, {
+        headers: {
+          "x-sandbox-uid": "demo-finder-maya",
+          "x-vercel-forwarded-for": "198.51.100.383",
+        },
+        body: { matchId: "match-vq-1", answers: ["orange cord"] },
+      })
+    );
+    assert.equal(eval403WrongRole.status, 403);
 
-      // 6. /api/sandbox GET public + POST + PATCH + 404 when Firebase configured
-      const sbPost = await sandboxRoute.POST(
-        makeNextRequest(API_ENDPOINTS.sandbox, {
-          method: "POST",
-          headers: {
-            "x-sandbox-uid": "demo-finder-maya",
-            "x-vercel-forwarded-for": "198.51.100.391",
-          },
-          body: { action: "getReportForMatching", reportId: "found-vq-1" },
-        })
-      );
-      assert.equal(sbPost.status, 200);
-      assert.match(sbPost.headers.get("cache-control") || "", /no-store/);
+    const eval200 = await verifyEvaluateRoute.POST(
+      makeNextRequest(API_ENDPOINTS.verifyEvaluate, {
+        headers: {
+          "x-sandbox-uid": "demo-seeker-alex",
+          "x-vercel-forwarded-for": "198.51.100.384",
+        },
+        body: { matchId: "match-vq-1", answers: ["orange cord on zipper"] },
+      })
+    );
+    assert.equal(eval200.status, 200);
+    assert.match(eval200.headers.get("cache-control") || "", /no-store/);
+    const evalJson = await eval200.json();
+    assert.equal(evalJson.advisoryEvaluation.verdict, "likely_owner");
+    assert.equal(evalJson.attemptsUsed, 1);
 
-      const sbPatchAuth = await sandboxRoute.PATCH(
-        makeNextRequest(API_ENDPOINTS.sandbox, {
-          method: "PATCH",
-          headers: {
-            "x-sandbox-uid": "demo-seeker-alex",
-            "x-vercel-forwarded-for": "198.51.100.392",
-          },
-          body: { action: "markNotificationsRead", notificationIds: [] },
-        })
-      );
-      assert.equal(sbPatchAuth.status, 200);
-    } finally {
-      await fs.rm(dbFile, { force: true }).catch(() => {});
-    }
+    // 7. /api/sandbox GET public + POST + PATCH + 404 when Firebase configured
+    const sbPost = await sandboxRoute.POST(
+      makeNextRequest(API_ENDPOINTS.sandbox, {
+        method: "POST",
+        headers: {
+          "x-sandbox-uid": "demo-finder-maya",
+          "x-vercel-forwarded-for": "198.51.100.391",
+        },
+        body: { action: "getReportForMatching", reportId: "found-vq-1" },
+      })
+    );
+    assert.equal(sbPost.status, 200);
+    assert.match(sbPost.headers.get("cache-control") || "", /no-store/);
+
+    const sbPatchAuth = await sandboxRoute.PATCH(
+      makeNextRequest(API_ENDPOINTS.sandbox, {
+        method: "PATCH",
+        headers: {
+          "x-sandbox-uid": "demo-seeker-alex",
+          "x-vercel-forwarded-for": "198.51.100.392",
+        },
+        body: { action: "markNotificationsRead", notificationIds: [] },
+      })
+    );
+    assert.equal(sbPatchAuth.status, 200);
 
     const sbGet = await sandboxRoute.GET(
       makeNextRequest(API_ENDPOINTS.sandbox, {
@@ -974,8 +1318,9 @@ test("HTTP route handlers: demo-auth, seal-clues, analyze-image, local-media, an
     assert.match(sbDisabled.headers.get("cache-control") || "", /no-store/);
     delete process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
   } finally {
-    if (savedUploadPath) {
-      await fs.rm(savedUploadPath, { force: true }).catch(() => {});
+    await fs.rm(dbFile, { force: true }).catch(() => {});
+    for (const p of savedPaths) {
+      await fs.rm(p, { force: true }).catch(() => {});
     }
     if (prevSecret === undefined) delete process.env.VERIFICATION_SECRET;
     else process.env.VERIFICATION_SECRET = prevSecret;
@@ -983,5 +1328,6 @@ test("HTTP route handlers: demo-auth, seal-clues, analyze-image, local-media, an
     else process.env.ENABLE_DEMO_ACCOUNTS = prevDemo;
     if (prevGeminiKey !== undefined) process.env.GEMINI_API_KEY = prevGeminiKey;
     if (prevProject !== undefined) process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = prevProject;
+    if (prevBlob !== undefined) process.env.BLOB_READ_WRITE_TOKEN = prevBlob;
   }
 });

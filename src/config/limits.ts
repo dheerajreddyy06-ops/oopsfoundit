@@ -46,6 +46,7 @@ export const FIELD_LIMITS = {
   bearerPrefixLength: 7,
   geminiMaxColors: 4,
   geminiMaxMarks: 5,
+  maxRawCluesScan: 15,
 } as const;
 
 export const API_PAYLOAD_LIMITS = {
@@ -127,6 +128,7 @@ export const MEDIA_POLICY = {
   mediaCacheMaxAgeSec: 31_536_000,
   uploadFilenameLength: 60,
   localUploadIdLength: 8,
+  minMagicBytesLength: 12,
 } as const;
 
 export const API_ENDPOINTS = {

@@ -8,8 +8,8 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { useAuth } from "@/components/AuthProvider";
-import { VisualAttributesEditor } from "@/components/VisualAttributesEditor";
+import { useAuth } from "@/components/layout/AuthProvider";
+import { VisualAttributesEditor } from "@/components/report/VisualAttributesEditor";
 import {
   analyzeUploadedImage,
   uploadImageFile,

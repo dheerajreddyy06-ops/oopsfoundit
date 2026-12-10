@@ -8,7 +8,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Loader2, Lock, Sparkles, UserCheck } from "lucide-react";
-import { useAuth } from "@/components/AuthProvider";
+import { useAuth } from "@/components/layout/AuthProvider";
 import { FIELD_LIMITS } from "@/config/limits";
 
 export default function AuthPage() {

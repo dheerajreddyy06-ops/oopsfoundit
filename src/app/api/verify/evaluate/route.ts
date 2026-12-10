@@ -4,7 +4,12 @@
  * as an advisory signal only, and enforces the maximum verification attempt limit.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { API_PAYLOAD_LIMITS, FIELD_LIMITS, RATE_LIMITS } from "@/config/limits";
+import {
+  API_ENDPOINTS,
+  API_PAYLOAD_LIMITS,
+  FIELD_LIMITS,
+  RATE_LIMITS,
+} from "@/config/limits";
 import { guardApiRoute } from "@/services/api-guard";
 import {
   MAX_VERIFICATION_ATTEMPTS,
@@ -13,14 +18,14 @@ import {
   fetchSealedCluesForReport,
 } from "@/services/firestore-server";
 import { evaluateVerificationAnswers } from "@/services/gemini";
-import { createSafeErrorBody } from "@/utils/api-security";
+import { createSafeErrorBody, noStoreInit } from "@/utils/api-security";
 import { unsealClues } from "@/utils/crypto";
 import { logApiEvent } from "@/utils/logger";
 import { sanitizeText } from "@/utils/validation";
 
 export async function POST(req: NextRequest) {
   const guard = await guardApiRoute<{ matchId?: string; answers?: unknown }>(req, {
-    route: "/api/verify/evaluate",
+    route: API_ENDPOINTS.verifyEvaluate,
     ratePrefix: "verify-eval",
     rateLimit: RATE_LIMITS.verifyEvaluate,
     rateLimitMessage: (s) => `Rate limit reached. Please wait ${s}s before trying again.`,
@@ -33,13 +38,13 @@ export async function POST(req: NextRequest) {
   try {
     const matchId = typeof body.matchId === "string" ? body.matchId.trim() : "";
     if (!matchId) {
-      return NextResponse.json({ error: "matchId is required." }, { status: 400 });
+      return NextResponse.json({ error: "matchId is required." }, noStoreInit(400));
     }
 
     const match = await fetchAuthoritativeMatch(caller!, matchId);
     if (!match) {
       logApiEvent({
-        route: "/api/verify/evaluate",
+        route: API_ENDPOINTS.verifyEvaluate,
         requestId,
         uid: caller!.uid,
         status: 403,
@@ -47,13 +52,13 @@ export async function POST(req: NextRequest) {
       });
       return NextResponse.json(
         { error: "Match not found or access forbidden." },
-        { status: 403 }
+        noStoreInit(403)
       );
     }
 
     if (match.lostOwnerId !== caller!.uid) {
       logApiEvent({
-        route: "/api/verify/evaluate",
+        route: API_ENDPOINTS.verifyEvaluate,
         requestId,
         uid: caller!.uid,
         status: 403,
@@ -61,7 +66,7 @@ export async function POST(req: NextRequest) {
       });
       return NextResponse.json(
         { error: "Only the lost-item claimant can submit verification answers." },
-        { status: 403 }
+        noStoreInit(403)
       );
     }
 
@@ -72,14 +77,14 @@ export async function POST(req: NextRequest) {
     ) {
       return NextResponse.json(
         { error: `Verification cannot be submitted when match status is "${match.status}".` },
-        { status: 400 }
+        noStoreInit(400)
       );
     }
 
     const attemptsUsed = Number(match.verificationAttempts || 0);
     if (attemptsUsed >= MAX_VERIFICATION_ATTEMPTS) {
       logApiEvent({
-        route: "/api/verify/evaluate",
+        route: API_ENDPOINTS.verifyEvaluate,
         requestId,
         uid: caller!.uid,
         status: 429,
@@ -90,7 +95,7 @@ export async function POST(req: NextRequest) {
         {
           error: `Maximum ${MAX_VERIFICATION_ATTEMPTS} verification attempts reached for this match.`,
         },
-        { status: 429 }
+        noStoreInit(429)
       );
     }
 
@@ -122,7 +127,7 @@ export async function POST(req: NextRequest) {
     );
 
     logApiEvent({
-      route: "/api/verify/evaluate",
+      route: API_ENDPOINTS.verifyEvaluate,
       requestId,
       uid: caller!.uid,
       status: 200,
@@ -131,20 +136,23 @@ export async function POST(req: NextRequest) {
       meta: { attemptsUsed: attemptsUsed + 1 },
     });
 
-    return NextResponse.json({
-      advisoryEvaluation,
-      attemptsUsed: attemptsUsed + 1,
-      maxAttempts: MAX_VERIFICATION_ATTEMPTS,
-    });
+    return NextResponse.json(
+      {
+        advisoryEvaluation,
+        attemptsUsed: attemptsUsed + 1,
+        maxAttempts: MAX_VERIFICATION_ATTEMPTS,
+      },
+      noStoreInit(200)
+    );
   } catch {
     const safe = createSafeErrorBody({
-      route: "/api/verify/evaluate",
+      route: API_ENDPOINTS.verifyEvaluate,
       requestId,
       uid: caller!.uid,
       startedAt,
       errorCode: "eval_failed",
       publicMessage: "Verification evaluation failed. Please retry.",
     });
-    return NextResponse.json(safe.body, { status: safe.status });
+    return NextResponse.json(safe.body, noStoreInit(safe.status));
   }
 }

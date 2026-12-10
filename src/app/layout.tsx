@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Newsreader, Plus_Jakarta_Sans, Source_Code_Pro } from "next/font/google";
-import { AuthProvider } from "@/components/AuthProvider";
-import { Navbar } from "@/components/Navbar";
-import { ThemeProvider } from "@/components/ThemeProvider";
+import { AuthProvider } from "@/components/layout/AuthProvider";
+import { Navbar } from "@/components/layout/Navbar";
+import { ThemeProvider } from "@/components/layout/ThemeProvider";
 import { THEME_STORAGE_KEY } from "@/utils/theme";
 import "./globals.css";
 

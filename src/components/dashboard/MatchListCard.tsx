@@ -8,7 +8,7 @@
 import React from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Clock, Tag } from "lucide-react";
-import { ConfidenceMeter } from "@/components/ConfidenceMeter";
+import { ConfidenceMeter } from "@/components/report/ConfidenceMeter";
 import type { ItemReport, MatchRecord } from "@/types";
 
 export function getMatchStatusPresentation(match: MatchRecord, isFinder: boolean) {

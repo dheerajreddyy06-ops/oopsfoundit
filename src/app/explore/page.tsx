@@ -9,9 +9,9 @@ import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, Search, ShieldCheck, X } from "lucide-react";
-import { useAuth } from "@/components/AuthProvider";
-import { CaseCard } from "@/components/CaseCard";
-import { ClaimModal } from "@/components/ClaimModal";
+import { useAuth } from "@/components/layout/AuthProvider";
+import { CaseCard } from "@/components/report/CaseCard";
+import { ClaimModal } from "@/components/report/ClaimModal";
 import { PAGINATION } from "@/config/limits";
 import { ITEM_CATEGORIES } from "@/config/matching";
 import {
