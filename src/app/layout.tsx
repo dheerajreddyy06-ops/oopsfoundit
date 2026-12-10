@@ -25,7 +25,7 @@ const sourceCodePro = Source_Code_Pro({
 });
 
 export const metadata: Metadata = {
-  title: "Reclaim — Lost & Found Detective",
+  title: "Oops! Found It — AI-Powered Lost & Found",
   description:
     "Connect lost belongings with found reports using Gemini visual analysis, explainable matching, and private ownership verification.",
 };
@@ -46,7 +46,7 @@ export default function RootLayout({
           <main className="flex-1">{children}</main>
           <footer className="bg-[#FAF8F4] border-t border-[#E4DFD3] py-6 mt-12">
             <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#5C5850]">
-              <span>Reclaim · Thoughtful AI-assisted item recovery</span>
+              <span>Oops! Found It · Thoughtful AI-assisted item recovery</span>
               <div className="flex flex-wrap items-center gap-4">
                 <Link
                   href="/explore"

@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Sparkles, UserCheck } from "lucide-react";
+import { Eye, EyeOff, Loader2, Lock, Sparkles, UserCheck } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 
 export default function AuthPage() {
@@ -21,6 +21,7 @@ export default function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -185,17 +186,41 @@ export default function AuthPage() {
               >
                 Password
               </label>
-              <input
-                id="auth-password"
-                name="auth-password"
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 6 characters"
-                className="min-h-[44px] w-full rounded-[6px] border border-[#E4DFD3] bg-white px-3.5 py-2 text-sm text-[#1F1E1B] placeholder:text-[#78736A] focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
-              />
+              <div className="relative">
+                <input
+                  id="auth-password"
+                  name="auth-password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={
+                    mode === "signin" ? "current-password" : "new-password"
+                  }
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Minimum 6 characters"
+                  className="min-h-[44px] w-full rounded-[6px] border border-[#E4DFD3] bg-white pl-3.5 pr-11 py-2 text-sm text-[#1F1E1B] placeholder:text-[#78736A] focus:border-[#2D4A3E] focus:outline-none focus:ring-2 focus:ring-[#2D4A3E]/30"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-9 h-9 rounded-[4px] text-[#5C5850] hover:bg-[#F5F1E8] hover:text-[#1F1E1B] cursor-pointer"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+              <p className="mt-1.5 text-[11px] text-[#5C5850] inline-flex items-center gap-1">
+                <Lock className="h-3 w-3 text-[#2D6A4F] shrink-0" />
+                <span>
+                  Passwords are masked and cryptographically hashed (never
+                  stored in plaintext).
+                </span>
+              </p>
             </div>
 
             <button

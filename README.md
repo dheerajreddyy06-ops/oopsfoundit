@@ -1,4 +1,4 @@
-# The Lost & Found Detective
+# Oops! Found It
 
 An AI-powered Lost & Found platform that connects people who have lost belongings with people who have found them through visual attribute extraction, configurable explainable matching, and privacy-preserving ownership verification.
 
@@ -8,10 +8,10 @@ An AI-powered Lost & Found platform that connects people who have lost belonging
 
 ## Architecture & Tech Stack
 
-- **Frontend & Server API:** Next.js 15 (App Router, TypeScript, Tailwind CSS)
-- **Design System:** Warm Editorial **"Modern Casefile"** (designed with Google Stitch MCP)
+- **Frontend & Server API:** Next.js 15 (App Router, TypeScript, Tailwind CSS v4)
+- **Design System:** Reclaim Editorial Design System (`#FAF8F4` ivory, `#2D4A3E` botanical sage, `#B85D43` terracotta, Newsreader + Plus Jakarta Sans + Source Code Pro) + custom **Oops! Found It** pin emblem (`public/logo-mark.svg`)
 - **AI Intelligence:** Google Gemini API (`@google/genai`, `gemini-3.5-flash-lite`) via server-only Route Handlers with bounded parallel matching, rate limiting, structured logging, and a transparent **Deterministic Fallback Mode** when `GEMINI_API_KEY` is unset or rate-limited
-- **Auth & Persistence:** Firebase Authentication (Email/Password, Google Sign-In, gated Demo Workspace) + Cloud Firestore + `firestore.rules` (with a clearly badged **Local Sandbox Mode** for offline/pre-Firebase testing)
+- **Auth & Password Security:** Firebase Authentication (Email/Password, Google Sign-In, gated Demo Workspace using Web Crypto PBKDF2-derived credentials — zero plaintext passwords in `localStorage`) + server-side `scrypt` + `timingSafeEqual` hashing (`src/utils/password.ts`) for Local Sandbox Mode + Cloud Firestore + `firestore.rules`
 - **Image Storage:** Vercel Blob (`@vercel/blob`) via `src/services/storage.ts` adapter
 
 ## Key Features

@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   isServerFirebaseConfigured,
@@ -13,6 +14,7 @@ import type {
   PrivateVerificationData,
   UserProfile,
 } from "@/types";
+import { hashPasswordScrypt, verifyPasswordScrypt } from "@/utils/password";
 
 function sandboxDisabledResponse() {
   return NextResponse.json(
@@ -94,18 +96,18 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   if (isServerFirebaseConfigured()) return sandboxDisabledResponse();
 
-  const caller = await verifyRequestCaller(req);
-  if (!caller) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   const body = (await req.json()) as {
     action:
+      | "sandboxRegister"
+      | "sandboxSignIn"
       | "upsertUser"
       | "createReport"
       | "createMatch"
       | "createNotification"
       | "getReportForMatching";
+    email?: string;
+    password?: string;
+    displayName?: string;
     user?: UserProfile;
     report?: ItemReport;
     sealedClues?: string | null;
@@ -114,6 +116,79 @@ export async function POST(req: NextRequest) {
     notification?: NotificationItem;
     reportId?: string;
   };
+
+  if (body.action === "sandboxRegister") {
+    const cleanEmail = (body.email || "").trim().toLowerCase();
+    const password = body.password || "";
+    const name = (body.displayName || "").trim() || cleanEmail.split("@")[0] || "Community Member";
+    if (!cleanEmail || !cleanEmail.includes("@") || password.length < 6) {
+      return NextResponse.json(
+        { error: "Provide a valid email and a password of at least 6 characters." },
+        { status: 400 }
+      );
+    }
+
+    const regResult = await updateLocalDb((db) => {
+      if (db.passwordHashes[cleanEmail]) {
+        return { error: "An account with this email already exists.", status: 409 as const };
+      }
+      const uid = `user-${crypto.createHash("sha256").update(cleanEmail).digest("hex").slice(0, 16)}`;
+      const profile: UserProfile = {
+        uid,
+        displayName: name,
+        email: cleanEmail,
+        photoURL: null,
+        isDemo: false,
+        createdAt: new Date().toISOString(),
+      };
+      db.passwordHashes[cleanEmail] = hashPasswordScrypt(password);
+      db.users[uid] = profile;
+      return { ok: true, user: profile };
+    });
+
+    if ("error" in regResult) {
+      return NextResponse.json(
+        { error: regResult.error },
+        { status: regResult.status }
+      );
+    }
+    return NextResponse.json(regResult);
+  }
+
+  if (body.action === "sandboxSignIn") {
+    const cleanEmail = (body.email || "").trim().toLowerCase();
+    const password = body.password || "";
+    if (!cleanEmail || !password) {
+      return NextResponse.json(
+        { error: "Email and password are required." },
+        { status: 400 }
+      );
+    }
+
+    const db = await readLocalDb();
+    const storedHash = db.passwordHashes[cleanEmail];
+    if (!storedHash || !verifyPasswordScrypt(password, storedHash)) {
+      return NextResponse.json(
+        { error: "Invalid email or password." },
+        { status: 401 }
+      );
+    }
+    const uid = `user-${crypto.createHash("sha256").update(cleanEmail).digest("hex").slice(0, 16)}`;
+    const profile = db.users[uid] || {
+      uid,
+      displayName: cleanEmail.split("@")[0],
+      email: cleanEmail,
+      photoURL: null,
+      isDemo: false,
+      createdAt: new Date().toISOString(),
+    };
+    return NextResponse.json({ ok: true, user: profile });
+  }
+
+  const caller = await verifyRequestCaller(req);
+  if (!caller) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
   if (body.action === "getReportForMatching" && body.reportId) {
     const db = await readLocalDb();

@@ -1,5 +1,5 @@
 # Product Requirements Document (PRD)
-## The Lost & Found Detective — AI-Powered Lost & Found Platform
+## Oops! Found It — AI-Powered Lost & Found Platform
 
 ---
 
@@ -7,16 +7,16 @@
 
 | Field | Locked Specification |
 |---|---|
-| **Product Name** | The Lost & Found Detective |
-| **Document Version** | 1.0 (Locked Scope) |
+| **Product Name** | Oops! Found It (formerly *The Lost & Found Detective*) |
+| **Document Version** | 1.1 (Rebranded & Security-Hardened) |
 | **Date** | December 10, 2026 |
-| **Target Sprint Tier** | 4–12 Hour Hackathon Sprint (Full P0 + Core P1; P2 Explicitly Deferred) |
-| **Frontend & Server** | Next.js (App Router, TypeScript, Tailwind CSS) on Vercel |
-| **Authentication & Database** | Firebase Authentication + Cloud Firestore (new dedicated Firebase project) |
-| **Media Storage** | Vercel Blob behind `src/services/storage.ts` adapter (optional Firebase Storage support) |
+| **Target Sprint Tier** | Hackathon Sprint (Full P0 + Core P1; P2 Explicitly Deferred) |
+| **Frontend & Server** | Next.js 15 (App Router, TypeScript, Tailwind CSS v4) on Vercel |
+| **Authentication & Database** | Firebase Authentication (scrypt-hashed) + Cloud Firestore + `report_secrets` clue isolation |
+| **Media Storage** | Vercel Blob behind `src/services/storage.ts` adapter (with local fallback in dev) |
 | **AI Engine** | Google Gemini API (`gemini-3.5-flash-lite`) strictly via server-side Route Handlers |
-| **Design Direction** | Warm Editorial "Modern Casefile" (Light Mode) via Google Stitch MCP |
-| **Verification Tools** | Playwright MCP (Desktop & Mobile E2E) + Chrome DevTools MCP (Console, Network, A11y) |
+| **Design Direction** | Reclaim Editorial Design System (`#FAF8F4` ivory, `#2D4A3E` sage, `#B85D43` terracotta, Newsreader + Plus Jakarta Sans + Source Code Pro) + Yellow Pin Brand Logo |
+| **Verification Tools** | Playwright MCP (Desktop & Mobile E2E) + Chrome DevTools MCP (Console, Network, A11y) + Offline Matching Benchmark (`npm run eval:matching`) |
 | **Repository Constraint** | Strict `< 10 MB` GitHub repository limit; environment variables only for all secrets |
 
 ### Problem Statement
@@ -29,7 +29,7 @@ Every day across cities, campuses, cafes, parks, and transit hubs, personal belo
 
 ### Product Vision & Core Value Loop
 
-**The Lost & Found Detective** is an AI-powered, privacy-preserving lost-and-found web application that automates visual attribute extraction, cross-references lost and found reports with transparent confidence scoring, and protects item handoff through private finder-held verification clues and human-in-the-loop approval.
+**Oops! Found It** is an AI-powered, privacy-preserving lost-and-found web application that automates visual attribute extraction, cross-references lost and found reports with transparent confidence scoring, and protects item handoff through private finder-held verification clues and human-in-the-loop approval. All user credentials are masked on input and hashed via Firebase Authentication (server-side scrypt) or `crypto.scryptSync` + `timingSafeEqual` in Local Sandbox Mode, with PBKDF2-derived demo credentials (zero plaintext passwords stored in browser storage).
 
 **Core End-to-End Value Loop:**
 

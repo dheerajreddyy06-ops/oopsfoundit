@@ -11,6 +11,7 @@ import type {
 
 export interface LocalSandboxDatabase {
   users: Record<string, UserProfile>;
+  passwordHashes: Record<string, string>;
   reports: Record<string, ItemReport>;
   reportSecrets: Record<string, ReportSecretRecord>;
   privateVerification: Record<string, PrivateVerificationData>;
@@ -22,6 +23,7 @@ const DB_PATH = path.join(process.cwd(), ".local-demo-db.json");
 
 const EMPTY_DB: LocalSandboxDatabase = {
   users: {},
+  passwordHashes: {},
   reports: {},
   reportSecrets: {},
   privateVerification: {},
@@ -37,6 +39,7 @@ export async function readLocalDb(): Promise<LocalSandboxDatabase> {
     const parsed = JSON.parse(raw) as Partial<LocalSandboxDatabase>;
     return {
       users: parsed.users || {},
+      passwordHashes: parsed.passwordHashes || {},
       reports: parsed.reports || {},
       reportSecrets: parsed.reportSecrets || {},
       privateVerification: parsed.privateVerification || {},

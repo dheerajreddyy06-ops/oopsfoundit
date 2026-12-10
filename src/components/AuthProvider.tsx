@@ -27,6 +27,7 @@ import {
   upsertUserProfile,
   type CallerSession,
 } from "@/services/data-client";
+import type { UserProfile } from "@/types";
 
 export interface ActiveUser {
   uid: string;
@@ -59,7 +60,38 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 const SANDBOX_STORAGE_KEY = "lfd_sandbox_user_v1";
-const DEMO_CREDS_PREFIX = "lfd_demo_ephemeral_v1_";
+const LEGACY_DEMO_CREDS_PREFIX = "lfd_demo_ephemeral_v1_";
+const DEMO_SEED_PREFIX = "lfd_demo_seed_v2_";
+
+async function deriveDemoSecret(
+  saltHex: string,
+  persona: "seeker" | "finder"
+): Promise<string> {
+  const origin =
+    typeof window !== "undefined"
+      ? window.location.origin
+      : "http://localhost:3000";
+  const keyMaterial = await window.crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(`${saltHex}:${persona}:${origin}`),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const bits = await window.crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: new TextEncoder().encode(`oops-found-it:${saltHex}`),
+      iterations: 100_000,
+      hash: "SHA-256",
+    },
+    keyMaterial,
+    256
+  );
+  return Array.from(new Uint8Array(bits))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
 
 function getDemoIdentity(persona: "seeker" | "finder") {
   if (persona === "finder") {
@@ -177,32 +209,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const cleanEmail = email.trim().toLowerCase();
-      if (!cleanEmail || !password) {
-        throw new Error("Email and password are required.");
+      const res = await fetch("/api/sandbox", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "sandboxSignIn", email, password }),
+      });
+      const data = (await res.json()) as {
+        user?: UserProfile;
+        error?: string;
+      };
+      if (!res.ok || !data.user) {
+        throw new Error(data.error || "Invalid email or password.");
       }
-      const uid = `user-${btoa(cleanEmail).replace(/[^a-zA-Z0-9]/g, "").slice(0, 16)}`;
       const active: ActiveUser = {
-        uid,
-        email: cleanEmail,
-        displayName: cleanEmail.split("@")[0],
+        uid: data.user.uid,
+        email: data.user.email,
+        displayName: data.user.displayName,
         isDemo: false,
       };
       window.localStorage.setItem(SANDBOX_STORAGE_KEY, JSON.stringify(active));
       setUser(active);
-      const session = makeSessionFromUser(active, null);
-      if (session) {
-        await upsertUserProfile(session, {
-          uid: active.uid,
-          displayName: active.displayName,
-          email: active.email,
-          photoURL: null,
-          isDemo: false,
-          createdAt: new Date().toISOString(),
-        });
-      }
     },
-    [isFirebaseMode, makeSessionFromUser]
+    [isFirebaseMode]
   );
 
   const registerEmail = useCallback(
@@ -211,22 +239,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const auth = getFirebaseAuth();
         if (!auth) throw new Error("Firebase Auth is not initialized.");
         const cred = await createUserWithEmailAndPassword(auth, email, password);
+        const finalName = displayName.trim() || email.split("@")[0];
         if (displayName.trim()) {
-          await updateProfile(cred.user, { displayName: displayName.trim() });
+          await updateProfile(cred.user, { displayName: finalName });
         }
-        const session = makeSessionFromUser(
-          {
-            uid: cred.user.uid,
-            email: cred.user.email || email,
-            displayName: displayName.trim() || email.split("@")[0],
-            isDemo: false,
-          },
-          cred.user
-        );
+        const active: ActiveUser = {
+          uid: cred.user.uid,
+          email: cred.user.email || email,
+          displayName: finalName,
+          isDemo: false,
+        };
+        setUser(active);
+        const session = makeSessionFromUser(active, cred.user);
         if (session) {
           await upsertUserProfile(session, {
             uid: cred.user.uid,
-            displayName: displayName.trim() || email.split("@")[0],
+            displayName: finalName,
             email: cred.user.email || email,
             photoURL: null,
             isDemo: false,
@@ -236,31 +264,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const cleanEmail = email.trim().toLowerCase();
-      const name = displayName.trim() || cleanEmail.split("@")[0];
-      if (!cleanEmail || password.length < 6) {
-        throw new Error("Provide a valid email and a password of at least 6 characters.");
+      const res = await fetch("/api/sandbox", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "sandboxRegister",
+          email,
+          password,
+          displayName,
+        }),
+      });
+      const data = (await res.json()) as {
+        user?: UserProfile;
+        error?: string;
+      };
+      if (!res.ok || !data.user) {
+        throw new Error(data.error || "Registration failed.");
       }
-      const uid = `user-${btoa(cleanEmail).replace(/[^a-zA-Z0-9]/g, "").slice(0, 16)}`;
       const active: ActiveUser = {
-        uid,
-        email: cleanEmail,
-        displayName: name,
+        uid: data.user.uid,
+        email: data.user.email,
+        displayName: data.user.displayName,
         isDemo: false,
       };
       window.localStorage.setItem(SANDBOX_STORAGE_KEY, JSON.stringify(active));
       setUser(active);
-      const session = makeSessionFromUser(active, null);
-      if (session) {
-        await upsertUserProfile(session, {
-          uid: active.uid,
-          displayName: active.displayName,
-          email: active.email,
-          photoURL: null,
-          isDemo: false,
-          createdAt: new Date().toISOString(),
-        });
-      }
     },
     [isFirebaseMode, makeSessionFromUser]
   );
@@ -313,34 +341,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const auth = getFirebaseAuth();
         if (!auth) throw new Error("Firebase Auth unavailable.");
 
-        // Ephemeral per-browser demo credential persisted across tabs (zero hardcoded passwords)
-        const storageKey = `${DEMO_CREDS_PREFIX}${persona}`;
-        let storedRaw = window.localStorage.getItem(storageKey);
-        if (!storedRaw) {
+        // Remove any legacy keys so zero plaintext demo passwords stay in browser storage
+        window.localStorage.removeItem(`${LEGACY_DEMO_CREDS_PREFIX}${persona}`);
+
+        const seedKey = `${DEMO_SEED_PREFIX}${persona}`;
+        let seedRaw = window.localStorage.getItem(seedKey);
+        if (!seedRaw) {
           const randSuffix = crypto.randomUUID().slice(0, 8);
           const ephemeralEmail = `demo.${persona}.${randSuffix}@casefile-demo.local`;
-          const ephemeralPass = crypto.randomUUID();
-          storedRaw = JSON.stringify({
-            email: ephemeralEmail,
-            pass: ephemeralPass,
-          });
-          window.localStorage.setItem(storageKey, storedRaw);
+          const saltBytes = crypto.getRandomValues(new Uint8Array(16));
+          const salt = Array.from(saltBytes)
+            .map((b) => b.toString(16).padStart(2, "0"))
+            .join("");
+          seedRaw = JSON.stringify({ email: ephemeralEmail, salt });
+          window.localStorage.setItem(seedKey, seedRaw);
+
+          const derivedPass = await deriveDemoSecret(salt, persona);
           const cred = await createUserWithEmailAndPassword(
             auth,
             ephemeralEmail,
-            ephemeralPass
+            derivedPass
           );
           await updateProfile(cred.user, { displayName: identity.displayName });
-          const session = makeSessionFromUser(
-            {
-              uid: cred.user.uid,
-              email: ephemeralEmail,
-              displayName: identity.displayName,
-              isDemo: true,
-              demoPersona: persona,
-            },
-            cred.user
-          );
+          const active: ActiveUser = {
+            uid: cred.user.uid,
+            email: ephemeralEmail,
+            displayName: identity.displayName,
+            isDemo: true,
+            demoPersona: persona,
+          };
+          setUser(active);
+          const session = makeSessionFromUser(active, cred.user);
           if (session) {
             await upsertUserProfile(session, {
               uid: cred.user.uid,
@@ -354,16 +385,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
-        const parsed = JSON.parse(storedRaw) as { email: string; pass: string };
+        const parsed = JSON.parse(seedRaw) as { email: string; salt: string };
+        const derivedPass = await deriveDemoSecret(parsed.salt, persona);
         try {
-          await signInWithEmailAndPassword(auth, parsed.email, parsed.pass);
+          const cred = await signInWithEmailAndPassword(
+            auth,
+            parsed.email,
+            derivedPass
+          );
+          setUser({
+            uid: cred.user.uid,
+            email: parsed.email,
+            displayName: cred.user.displayName || identity.displayName,
+            isDemo: true,
+            demoPersona: persona,
+          });
         } catch {
           const cred = await createUserWithEmailAndPassword(
             auth,
             parsed.email,
-            parsed.pass
+            derivedPass
           );
           await updateProfile(cred.user, { displayName: identity.displayName });
+          setUser({
+            uid: cred.user.uid,
+            email: parsed.email,
+            displayName: identity.displayName,
+            isDemo: true,
+            demoPersona: persona,
+          });
         }
         return;
       }

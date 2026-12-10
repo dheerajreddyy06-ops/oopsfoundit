@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, Menu, UserCheck, X } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export function Navbar() {
   const pathname = usePathname();
@@ -51,28 +52,9 @@ export function Navbar() {
       <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
         <Link
           href="/"
-          className="inline-flex items-center gap-2.5 min-h-[44px] rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2D4A3E] shrink-0"
+          className="inline-flex items-center min-h-[44px] rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2D4A3E] shrink-0"
         >
-          <span
-            className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#2D4A3E] text-white"
-            aria-hidden="true"
-          >
-            <svg
-              className="w-4 h-4"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <circle cx="12" cy="12" r="8" />
-              <circle cx="12" cy="12" r="2.5" />
-            </svg>
-          </span>
-          <span className="font-serif text-2xl font-medium tracking-tight text-[#1F1E1B]">
-            Reclaim
-          </span>
+          <BrandLogo />
         </Link>
 
         {/* Quiet Desktop Navigation */}

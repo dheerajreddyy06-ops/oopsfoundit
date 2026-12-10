@@ -38,16 +38,16 @@ export default function LandingPage() {
         <div className="lg:col-span-7 flex flex-col gap-6">
           <div className="flex flex-col gap-4">
             <span className="text-xs font-medium uppercase tracking-wider text-[#7D3926]">
-              AI-assisted lost &amp; found
+              Oops! Found It · AI-assisted lost &amp; found
             </span>
             <h1 className="font-serif text-[32px] sm:text-[40px] lg:text-[44px] font-medium tracking-tight text-[#1F1E1B] leading-[1.12] text-balance">
               Lost things, quietly found.
             </h1>
             <p className="text-base text-[#5C5850] leading-relaxed max-w-prose">
-              Losing something personal is stressful enough. Reclaim privately
-              compares your description with items turned in across your
-              community, verifies ownership without exposing private clues, and
-              arranges a safe handover.
+              Losing something personal is stressful enough. Oops! Found It
+              privately compares your description with items turned in across
+              your community, verifies ownership without exposing private clues,
+              and arranges a safe handover.
             </p>
           </div>
 
