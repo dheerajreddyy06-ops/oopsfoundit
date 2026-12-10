@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Newsreader, Plus_Jakarta_Sans, Source_Code_Pro } from "next/font/google";
+import {
+  Inter,
+  Newsreader,
+  Plus_Jakarta_Sans,
+  Source_Code_Pro,
+} from "next/font/google";
 import { AuthProvider } from "@/components/AuthProvider";
 import { Navbar } from "@/components/Navbar";
 import "./globals.css";
@@ -14,6 +19,13 @@ const newsreader = Newsreader({
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   variable: "--font-plus-jakarta",
+  display: "swap",
+});
+
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-inter",
   display: "swap",
 });
 
@@ -38,7 +50,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${newsreader.variable} ${plusJakarta.variable} ${sourceCodePro.variable}`}
+      className={`${newsreader.variable} ${plusJakarta.variable} ${inter.variable} ${sourceCodePro.variable}`}
     >
       <body className="min-h-screen bg-[#FAF8F4] text-[#1F1E1B] font-sans antialiased flex flex-col">
         <AuthProvider>
