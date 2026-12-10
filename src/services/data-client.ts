@@ -6,13 +6,34 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   orderBy,
   query,
   setDoc,
+  startAfter,
   updateDoc,
   where,
 } from "firebase/firestore";
 import { getFirebaseDb, isFirebaseConfigured } from "@/config/firebase-client";
+import type {
+  AdvisoryEvaluation,
+  ExtractedAttributes,
+  ItemCategory,
+  ItemReport,
+  MatchRecord,
+  NotificationItem,
+  NotificationType,
+  PrivateClue,
+  PrivateVerificationData,
+  ReportType,
+  UserProfile,
+} from "@/types";
+import {
+  buildFallbackExplanation,
+  computeDeterministicSubScores,
+  computeWeightedScore,
+} from "@/utils/scoring";
+import { formatPublicOwnerName, generateCaseNumber } from "@/utils/validation";
 
 function toIsoString(val: unknown): string {
   if (!val) return new Date().toISOString();
@@ -28,6 +49,7 @@ function normalizeReport(id: string, raw: Record<string, unknown>): ItemReport {
   return {
     ...(raw as unknown as ItemReport),
     id,
+    sealedClues: undefined,
     createdAt: toIsoString(raw.createdAt),
     updatedAt: toIsoString(raw.updatedAt),
   };
@@ -37,6 +59,8 @@ function normalizeMatch(id: string, raw: Record<string, unknown>): MatchRecord {
   return {
     ...(raw as unknown as MatchRecord),
     id,
+    verificationAttempts:
+      typeof raw.verificationAttempts === "number" ? raw.verificationAttempts : 0,
     createdAt: toIsoString(raw.createdAt),
     updatedAt: toIsoString(raw.updatedAt),
   };
@@ -52,25 +76,6 @@ function normalizeNotification(
     createdAt: toIsoString(raw.createdAt),
   };
 }
-import type {
-  AdvisoryEvaluation,
-  ExtractedAttributes,
-  ItemCategory,
-  ItemReport,
-  MatchRecord,
-  NotificationItem,
-  NotificationType,
-  PrivateClue,
-  PrivateVerificationData,
-  ReportType,
-  UserProfile,
-} from "@/types";
-import { generateCaseNumber } from "@/utils/validation";
-import {
-  buildFallbackExplanation,
-  computeDeterministicSubScores,
-  computeWeightedScore,
-} from "@/utils/scoring";
 
 export interface CallerSession {
   uid: string;
@@ -174,22 +179,60 @@ export async function analyzeUploadedImage(
   };
 }
 
-export async function listPublicReports(): Promise<ItemReport[]> {
+export async function listPublicReports(maxItems = 24): Promise<ItemReport[]> {
+  const page = await listPublicReportsPage(maxItems);
+  return page.reports;
+}
+
+export async function listPublicReportsPage(
+  pageSize = 24,
+  afterCreatedAtIso?: string
+): Promise<{
+  reports: ItemReport[];
+  hasMore: boolean;
+  nextCursor: string | null;
+}> {
   if (isFirebaseConfigured()) {
     const db = getFirebaseDb();
-    if (!db) return [];
-    const q = query(collection(db, "reports"), orderBy("createdAt", "desc"));
+    if (!db) return { reports: [], hasMore: false, nextCursor: null };
+
+    const constraints = [
+      orderBy("createdAt", "desc"),
+      ...(afterCreatedAtIso
+        ? [startAfter(Timestamp.fromDate(new Date(afterCreatedAtIso)))]
+        : []),
+      limit(pageSize + 1),
+    ];
+
+    const q = query(collection(db, "reports"), ...constraints);
     const snap = await getDocs(q);
-    return snap.docs.map((d) => ({
-      ...normalizeReport(d.id, d.data()),
-      sealedClues: undefined,
-    }));
+    const hasMore = snap.docs.length > pageSize;
+    const docs = snap.docs.slice(0, pageSize);
+    const reports = docs.map((d) => normalizeReport(d.id, d.data()));
+    const nextCursor =
+      hasMore && reports.length > 0
+        ? reports[reports.length - 1].createdAt
+        : null;
+    return { reports, hasMore, nextCursor };
   }
 
-  const res = await fetch("/api/sandbox", { cache: "no-store" });
-  if (!res.ok) return [];
-  const data = (await res.json()) as { reports?: ItemReport[] };
-  return data.reports || [];
+  const params = new URLSearchParams({ limit: String(pageSize) });
+  if (afterCreatedAtIso) params.set("cursor", afterCreatedAtIso);
+
+  const res = await fetch(`/api/sandbox?${params.toString()}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) return { reports: [], hasMore: false, nextCursor: null };
+  const data = (await res.json()) as {
+    reports?: ItemReport[];
+    hasMore?: boolean;
+    nextCursor?: string | null;
+  };
+  return {
+    reports: data.reports || [],
+    hasMore: Boolean(data.hasMore),
+    nextCursor: data.nextCursor || null,
+  };
 }
 
 export async function getUserDashboardData(session: CallerSession): Promise<{
@@ -202,14 +245,12 @@ export async function getUserDashboardData(session: CallerSession): Promise<{
     if (!db) return { reports: [], matches: [], notifications: [] };
 
     const allReportsSnap = await getDocs(
-      query(collection(db, "reports"), orderBy("createdAt", "desc"))
+      query(collection(db, "reports"), orderBy("createdAt", "desc"), limit(60))
     );
-    const reports = allReportsSnap.docs.map((d) => ({
-      ...normalizeReport(d.id, d.data()),
-      sealedClues: undefined,
-    }));
+    const reports = allReportsSnap.docs.map((d) =>
+      normalizeReport(d.id, d.data())
+    );
 
-    // Single-field where queries + in-memory sort avoid composite index requirements
     const [lostMatchesSnap, foundMatchesSnap, notifSnap] = await Promise.all([
       getDocs(
         query(collection(db, "matches"), where("lostOwnerId", "==", session.uid))
@@ -307,35 +348,6 @@ async function createNotificationRecord(
   });
 }
 
-async function loadCandidateReports(
-  session: CallerSession,
-  report: ItemReport
-): Promise<ItemReport[]> {
-  if (isFirebaseConfigured()) {
-    const db = getFirebaseDb();
-    if (!db) return [];
-    const oppType = report.type === "lost" ? "found" : "lost";
-    const oppSnap = await getDocs(
-      query(collection(db, "reports"), where("type", "==", oppType))
-    );
-    return oppSnap.docs
-      .map((d) => normalizeReport(d.id, d.data()))
-      .filter((r) => r.status !== "recovered");
-  }
-
-  const headers = await buildAuthHeaders(session);
-  const candRes = await fetch("/api/sandbox", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify({ action: "getReportForMatching", reportId: report.id }),
-  });
-  if (!candRes.ok) return [];
-  const candData = (await candRes.json()) as {
-    candidateReports?: ItemReport[];
-  };
-  return candData.candidateReports || [];
-}
-
 async function persistMatchAndNotify(
   session: CallerSession,
   matchInput: {
@@ -357,7 +369,6 @@ async function persistMatchAndNotify(
     const db = getFirebaseDb();
     if (!db) return null;
 
-    // Deduplicate against existing matches using participant-scoped query (required by firestore.rules)
     const ownerField =
       session.uid === matchInput.lostOwnerId ? "lostOwnerId" : "foundOwnerId";
     const existingSnap = await getDocs(
@@ -389,6 +400,7 @@ async function persistMatchAndNotify(
     status: "candidate",
     verificationQuestions: matchInput.verificationQuestions || [],
     claimantAnswers: [],
+    verificationAttempts: 0,
     advisoryEvaluation: null,
     finderDecisionNote: null,
     unlockedHandoffInstructions: null,
@@ -405,14 +417,16 @@ async function persistMatchAndNotify(
         createdAt: ts,
         updatedAt: ts,
       });
-      await updateDoc(doc(db, "reports", matchInput.lostReportId), {
-        status: "matched",
-        updatedAt: ts,
-      });
-      await updateDoc(doc(db, "reports", matchInput.foundReportId), {
-        status: "matched",
-        updatedAt: ts,
-      });
+      await Promise.all([
+        updateDoc(doc(db, "reports", matchInput.lostReportId), {
+          status: "matched",
+          updatedAt: ts,
+        }),
+        updateDoc(doc(db, "reports", matchInput.foundReportId), {
+          status: "matched",
+          updatedAt: ts,
+        }),
+      ]);
     }
   } else {
     const res = await fetch("/api/sandbox", {
@@ -421,7 +435,10 @@ async function persistMatchAndNotify(
       body: JSON.stringify({ action: "createMatch", match: matchRecord }),
     });
     if (res.ok) {
-      const data = (await res.json()) as { deduplicated?: boolean; matchId?: string };
+      const data = (await res.json()) as {
+        deduplicated?: boolean;
+        matchId?: string;
+      };
       if (data.deduplicated && data.matchId) {
         return { ...matchRecord, id: data.matchId };
       }
@@ -457,17 +474,15 @@ export async function runMatchScanForReport(
   explicitCandidates?: ItemReport[]
 ): Promise<MatchRecord[]> {
   const headers = await buildAuthHeaders(session);
-  const candidateReports =
-    explicitCandidates || (await loadCandidateReports(session, report));
-
-  if (candidateReports.length === 0) return [];
 
   const matchRes = await fetch("/api/match", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify({
-      sourceReport: report,
-      candidateReports,
+      sourceReportId: report.id,
+      ...(explicitCandidates
+        ? { candidateReportIds: explicitCandidates.map((c) => c.id) }
+        : {}),
     }),
   });
 
@@ -521,7 +536,7 @@ export async function claimFoundReportDirectly(
     caseNumber: generateCaseNumber("lost"),
     type: "lost",
     ownerId: session.uid,
-    ownerName: session.displayName,
+    ownerName: formatPublicOwnerName(session.displayName || session.email),
     title: foundReport.title,
     category: foundReport.category,
     description: claimDetails.description.trim(),
@@ -570,7 +585,6 @@ export async function claimFoundReportDirectly(
     return { match: created[0] };
   }
 
-  // Honest baseline evaluation when explicit user claim scores below candidateMin threshold
   const subScores = computeDeterministicSubScores(lostReport, foundReport);
   const honestScore = computeWeightedScore(subScores);
   const saved = await persistMatchAndNotify(session, {
@@ -642,7 +656,7 @@ export async function createReportAndRunMatching(
     caseNumber: generateCaseNumber(input.type),
     type: input.type,
     ownerId: session.uid,
-    ownerName: session.displayName,
+    ownerName: formatPublicOwnerName(session.displayName || session.email),
     title: input.title.trim(),
     category: input.category,
     description: input.description.trim(),
@@ -652,7 +666,7 @@ export async function createReportAndRunMatching(
     locationArea: input.locationArea.trim(),
     locationLandmark: input.locationLandmark.trim(),
     status: "active",
-    sealedClues,
+    sealedClues: null,
     verificationQuestions,
     createdAt: now,
     updatedAt: now,
@@ -665,9 +679,18 @@ export async function createReportAndRunMatching(
     const nowTs = Timestamp.fromDate(new Date(now));
     await setDoc(doc(db, "reports", report.id), {
       ...report,
+      sealedClues: null,
       createdAt: nowTs,
       updatedAt: nowTs,
     });
+    if (sealedClues) {
+      await setDoc(doc(db, "report_secrets", report.id), {
+        reportId: report.id,
+        ownerId: session.uid,
+        sealedClues,
+        createdAt: nowTs,
+      });
+    }
     if (privateData) {
       await setDoc(
         doc(db, "reports", report.id, "private", "verification"),
@@ -685,6 +708,7 @@ export async function createReportAndRunMatching(
       body: JSON.stringify({
         action: "createReport",
         report,
+        sealedClues,
         privateData,
       }),
     });
@@ -753,15 +777,11 @@ export async function requestOwnershipVerification(
   const headers = await buildAuthHeaders(session);
   let questions = foundReport.verificationQuestions || [];
 
-  if (questions.length === 0 && foundReport.sealedClues) {
+  if (questions.length === 0) {
     const qRes = await fetch("/api/verify/questions", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify({
-        sealedClues: foundReport.sealedClues,
-        itemTitle: foundReport.title,
-        category: foundReport.category,
-      }),
+      body: JSON.stringify({ matchId: match.id }),
     });
     if (qRes.ok) {
       const qData = (await qRes.json()) as { questions?: string[] };
@@ -826,7 +846,7 @@ export async function requestOwnershipVerification(
 export async function submitVerificationAnswers(
   session: CallerSession,
   match: MatchRecord,
-  foundReport: ItemReport,
+  _foundReport: ItemReport,
   answers: string[]
 ): Promise<MatchRecord> {
   const headers = await buildAuthHeaders(session);
@@ -835,14 +855,14 @@ export async function submitVerificationAnswers(
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify({
-      sealedClues: foundReport.sealedClues || "",
-      questions: match.verificationQuestions,
+      matchId: match.id,
       answers,
     }),
   });
 
   const evalData = (await evalRes.json()) as {
     advisoryEvaluation?: AdvisoryEvaluation;
+    attemptsUsed?: number;
     error?: string;
   };
   if (!evalRes.ok || !evalData.advisoryEvaluation) {
@@ -850,12 +870,17 @@ export async function submitVerificationAnswers(
   }
 
   const now = new Date().toISOString();
+  const nextAttempts =
+    typeof evalData.attemptsUsed === "number"
+      ? evalData.attemptsUsed
+      : Number(match.verificationAttempts || 0) + 1;
 
   if (isFirebaseConfigured()) {
     const db = getFirebaseDb();
     if (!db) throw new Error("Firestore unavailable.");
     await updateDoc(doc(db, "matches", match.id), {
       claimantAnswers: answers,
+      verificationAttempts: nextAttempts,
       advisoryEvaluation: evalData.advisoryEvaluation,
       status: "verification_submitted",
       updatedAt: Timestamp.fromDate(new Date(now)),
@@ -870,6 +895,7 @@ export async function submitVerificationAnswers(
     return {
       ...match,
       claimantAnswers: answers,
+      verificationAttempts: nextAttempts,
       advisoryEvaluation: evalData.advisoryEvaluation,
       status: "verification_submitted",
       updatedAt: now,

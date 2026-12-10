@@ -3,7 +3,14 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Loader2, MapPin, Search, ShieldCheck } from "lucide-react";
+import {
+  ArrowRight,
+  Loader2,
+  MapPin,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { ImageUploadExtractor } from "@/components/ImageUploadExtractor";
 import { ITEM_CATEGORIES } from "@/config/matching";
@@ -13,6 +20,8 @@ import {
 } from "@/services/data-client";
 import type { ExtractedAttributes, ItemCategory, ItemReport } from "@/types";
 
+const DRAFT_KEY = "lfd_draft_lost_v1";
+
 export default function ReportLostPage() {
   const router = useRouter();
   const { user, getCallerSession, refreshNotifications } = useAuth();
@@ -21,6 +30,7 @@ export default function ReportLostPage() {
   const [category, setCategory] = useState<ItemCategory>("Electronics");
   const [description, setDescription] = useState("");
   const [locationArea, setLocationArea] = useState("");
+  const [locationLandmark, setLocationLandmark] = useState("");
   const [eventDate, setEventDate] = useState(() =>
     new Date().toISOString().slice(0, 16)
   );
@@ -34,13 +44,91 @@ export default function ReportLostPage() {
     extractionMode: "manual",
   });
 
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [draftLoaded, setDraftLoaded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [existingFound, setExistingFound] = useState<ItemReport[]>([]);
 
+  // Restore saved local draft on mount
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (raw) {
+        const draft = JSON.parse(raw) as Partial<{
+          title: string;
+          category: ItemCategory;
+          description: string;
+          locationArea: string;
+          locationLandmark: string;
+          eventDate: string;
+        }>;
+        if (draft.title) setTitle(draft.title);
+        if (draft.category) setCategory(draft.category);
+        if (draft.description) setDescription(draft.description);
+        if (draft.locationArea) setLocationArea(draft.locationArea);
+        if (draft.locationLandmark) setLocationLandmark(draft.locationLandmark);
+        if (draft.eventDate) setEventDate(draft.eventDate);
+        if (draft.title || draft.description || draft.locationArea) {
+          setDraftRestored(true);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    } finally {
+      setDraftLoaded(true);
+    }
+  }, []);
+
+  // Auto-save form draft
+  useEffect(() => {
+    if (!draftLoaded) return;
+    try {
+      if (!title && !description && !locationArea && !locationLandmark) {
+        localStorage.removeItem(DRAFT_KEY);
+        return;
+      }
+      localStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({
+          title,
+          category,
+          description,
+          locationArea,
+          locationLandmark,
+          eventDate,
+        })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [
+    category,
+    description,
+    draftLoaded,
+    eventDate,
+    locationArea,
+    locationLandmark,
+    title,
+  ]);
+
+  function clearDraft() {
+    try {
+      localStorage.removeItem(DRAFT_KEY);
+    } catch {
+      // ignore
+    }
+    setTitle("");
+    setCategory("Electronics");
+    setDescription("");
+    setLocationArea("");
+    setLocationLandmark("");
+    setDraftRestored(false);
+  }
+
   useEffect(() => {
     let active = true;
-    listPublicReports()
+    listPublicReports(24)
       .then((items) => {
         if (!active) return;
         setExistingFound(
@@ -80,8 +168,14 @@ export default function ReportLostPage() {
         extractedAttributes: attributes,
         eventDate: new Date(eventDate).toISOString(),
         locationArea,
-        locationLandmark: "",
+        locationLandmark,
       });
+
+      try {
+        localStorage.removeItem(DRAFT_KEY);
+      } catch {
+        // ignore
+      }
 
       await refreshNotifications();
 
@@ -119,16 +213,37 @@ export default function ReportLostPage() {
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
       <div className="space-y-1.5">
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#B45309]">
-          <Search className="h-3.5 w-3.5" />
-          <span>Lost Item</span>
-        </span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#B45309]">
+            <Search className="h-3.5 w-3.5" />
+            <span>Lost Item</span>
+          </span>
+          {draftRestored && (
+            <span className="inline-flex items-center gap-2 rounded-full bg-[#F3EFE6] border border-[#E7E2D8] px-3 py-1 text-[11px] font-medium text-[#0F172A]">
+              <span>Draft restored</span>
+              <button
+                type="button"
+                onClick={clearDraft}
+                className="text-[#B45309] hover:underline cursor-pointer"
+              >
+                Clear
+              </button>
+            </span>
+          )}
+        </div>
         <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#0F172A]">
           What did you lose?
         </h1>
         <p className="text-sm text-[#475569]">
           Share a few quick details. As soon as you post, AI checks found items for matches.
         </p>
+      </div>
+
+      <div className="rounded-xl border border-[#D97706]/25 bg-[#FEF3C7]/45 px-4 py-3 text-xs text-[#0F172A] flex items-center gap-2.5">
+        <ShieldAlert className="h-4 w-4 text-[#B45309] shrink-0" />
+        <span>
+          Privacy tip: Do not post serial numbers, ID numbers, phone numbers, or home addresses publicly.
+        </span>
       </div>
 
       {error && (
@@ -224,23 +339,36 @@ export default function ReportLostPage() {
                 required
                 value={locationArea}
                 onChange={(e) => setLocationArea(e.target.value)}
-                placeholder="e.g. Central Station, Room 24"
+                placeholder="e.g. Central Station"
                 className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#D97706] focus:outline-none"
               />
             </div>
 
             <div>
               <label className="block text-xs font-medium text-[#475569] mb-1">
-                When did you lose it?
+                Specific spot / landmark (optional)
               </label>
               <input
-                type="datetime-local"
-                required
-                value={eventDate}
-                onChange={(e) => setEventDate(e.target.value)}
+                type="text"
+                value={locationLandmark}
+                onChange={(e) => setLocationLandmark(e.target.value)}
+                placeholder="e.g. Room 24 desk or coffee kiosk"
                 className="w-full rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#D97706] focus:outline-none"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#475569] mb-1">
+              Approximate time you lost it
+            </label>
+            <input
+              type="datetime-local"
+              required
+              value={eventDate}
+              onChange={(e) => setEventDate(e.target.value)}
+              className="w-full sm:w-1/2 rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#D97706] focus:outline-none"
+            />
           </div>
 
           <div>

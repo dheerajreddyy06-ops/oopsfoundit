@@ -3,6 +3,7 @@ import {
   isServerFirebaseConfigured,
   verifyRequestCaller,
 } from "@/services/auth-verify";
+import { MAX_VERIFICATION_ATTEMPTS } from "@/services/firestore-server";
 import { readLocalDb, updateLocalDb } from "@/services/local-store";
 import type {
   AdvisoryEvaluation,
@@ -26,6 +27,8 @@ export async function GET(req: NextRequest) {
   const caller = await verifyRequestCaller(req);
   const { searchParams } = new URL(req.url);
   const privateForReportId = searchParams.get("privateForReportId");
+  const limitParam = Number(searchParams.get("limit") || "0");
+  const cursor = searchParams.get("cursor");
 
   const db = await readLocalDb();
 
@@ -41,9 +44,28 @@ export async function GET(req: NextRequest) {
   }
 
   // Public reports (explicitly strip sealedClues from public listing responses)
-  const publicReports = Object.values(db.reports)
+  const sortedReports = Object.values(db.reports)
     .map((r) => ({ ...r, sealedClues: undefined }))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  let publicReports = sortedReports;
+  let hasMore = false;
+  let nextCursor: string | null = null;
+
+  if (limitParam > 0) {
+    let startIdx = 0;
+    if (cursor) {
+      const idx = sortedReports.findIndex((r) => r.createdAt < cursor);
+      startIdx = idx === -1 ? sortedReports.length : idx;
+    }
+    const slice = sortedReports.slice(startIdx, startIdx + limitParam + 1);
+    hasMore = slice.length > limitParam;
+    publicReports = slice.slice(0, limitParam);
+    nextCursor =
+      hasMore && publicReports.length > 0
+        ? publicReports[publicReports.length - 1].createdAt
+        : null;
+  }
 
   // Participant-only matches and user-only notifications
   const myMatches = caller
@@ -62,6 +84,8 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     reports: publicReports,
+    hasMore,
+    nextCursor,
     matches: myMatches,
     notifications: myNotifications,
   });
@@ -84,6 +108,7 @@ export async function POST(req: NextRequest) {
       | "getReportForMatching";
     user?: UserProfile;
     report?: ItemReport;
+    sealedClues?: string | null;
     privateData?: PrivateVerificationData;
     match?: MatchRecord;
     notification?: NotificationItem;
@@ -115,7 +140,19 @@ export async function POST(req: NextRequest) {
       if (body.report.ownerId !== caller.uid) {
         return { error: "Forbidden", status: 403 as const };
       }
-      db.reports[body.report.id] = body.report;
+      const sealed = body.sealedClues ?? body.report.sealedClues ?? null;
+      db.reports[body.report.id] = {
+        ...body.report,
+        sealedClues: null,
+      };
+      if (sealed) {
+        db.reportSecrets[body.report.id] = {
+          reportId: body.report.id,
+          ownerId: caller.uid,
+          sealedClues: sealed,
+          createdAt: body.report.createdAt || new Date().toISOString(),
+        };
+      }
       if (body.privateData) {
         db.privateVerification[body.report.id] = {
           ...body.privateData,
@@ -132,7 +169,6 @@ export async function POST(req: NextRequest) {
       ) {
         return { error: "Forbidden", status: 403 as const };
       }
-      // Avoid duplicate match pairs for the same lost + found report
       const existing = Object.values(db.matches).find(
         (m) =>
           m.lostReportId === body.match!.lostReportId &&
@@ -143,10 +179,10 @@ export async function POST(req: NextRequest) {
       }
       db.matches[body.match.id] = {
         ...body.match,
+        verificationAttempts: 0,
         status: "candidate",
         unlockedHandoffInstructions: null,
       };
-      // Mark reports as matched if still active
       if (db.reports[body.match.lostReportId]?.status === "active") {
         db.reports[body.match.lostReportId].status = "matched";
       }
@@ -157,7 +193,25 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === "createNotification" && body.notification) {
-      db.notifications[body.notification.id] = body.notification;
+      const notif = body.notification;
+      if (notif.userId !== caller.uid) {
+        const match = notif.relatedMatchId
+          ? db.matches[notif.relatedMatchId]
+          : undefined;
+        const callerIsParticipant =
+          match &&
+          (match.lostOwnerId === caller.uid || match.foundOwnerId === caller.uid);
+        const recipientIsParticipant =
+          match &&
+          (match.lostOwnerId === notif.userId || match.foundOwnerId === notif.userId);
+        if (!callerIsParticipant || !recipientIsParticipant) {
+          return {
+            error: "Forbidden: notification recipient must belong to related match.",
+            status: 403 as const,
+          };
+        }
+      }
+      db.notifications[notif.id] = { ...notif, read: false };
       return { ok: true };
     }
 
@@ -247,8 +301,16 @@ export async function PATCH(req: NextRequest) {
           status: 403 as const,
         };
       }
+      const attempts = Number(match.verificationAttempts || 0);
+      if (attempts >= MAX_VERIFICATION_ATTEMPTS) {
+        return {
+          error: `Maximum ${MAX_VERIFICATION_ATTEMPTS} verification attempts reached.`,
+          status: 429 as const,
+        };
+      }
       match.claimantAnswers = body.answers || [];
       match.advisoryEvaluation = body.advisoryEvaluation || null;
+      match.verificationAttempts = attempts + 1;
       match.status = "verification_submitted";
       match.updatedAt = now;
       return { ok: true, match };

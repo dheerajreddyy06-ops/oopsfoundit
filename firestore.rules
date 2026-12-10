@@ -46,6 +46,14 @@ rules_version = '2';
 //   - updatedAt: timestamp (required)
 //   - createdAt: timestamp (optional, immutable)
 //
+// Collection: report_secrets
+// Document ID: {reportId}
+// Fields (Encrypted AES-256-GCM clues isolated from public reports; get-only for auth users, no list):
+//   - reportId: string (required, must equal {reportId}, 1..128 chars)
+//   - ownerId: string (required, must match parent report ownerId)
+//   - sealedClues: string (required, 1..4096 chars)
+//   - createdAt: timestamp (required)
+//
 // Collection: matches
 // Document ID: {matchId}
 // Fields (Participant-only read; audit trail preserved via no deletes):
@@ -62,6 +70,7 @@ rules_version = '2';
 //   - status: string (required, 'candidate' | 'verification_requested' | 'verification_submitted' | 'verified' | 'rejected' | 'recovered')
 //   - verificationQuestions: list (optional, <= 10 items)
 //   - claimantAnswers: list (optional, <= 10 items)
+//   - verificationAttempts: number (optional, 0..5, 0 on create, monotonically non-decreasing by lostOwnerId)
 //   - advisoryEvaluation: map | null (optional, nullable)
 //   - finderDecisionNote: string | null (optional, nullable, <= 1000 chars; only foundOwnerId may modify)
 //   - unlockedHandoffInstructions: string | null (required null on create, <= 1000 chars; only foundOwnerId may modify)
@@ -239,6 +248,15 @@ service cloud.firestore {
              (!('createdAt' in data) || data.createdAt is timestamp);
     }
 
+    function isValidReportSecret(data, reportId) {
+      return hasOnlyAllowedFields(['reportId', 'ownerId', 'sealedClues', 'createdAt']) &&
+             hasRequiredFields(['reportId', 'ownerId', 'sealedClues', 'createdAt']) &&
+             data.reportId is string && data.reportId == reportId && isValidIdString(data.reportId) &&
+             isValidIdString(data.ownerId) &&
+             data.sealedClues is string && data.sealedClues.size() >= 1 && data.sealedClues.size() <= 4096 &&
+             data.createdAt is timestamp;
+    }
+
     function isValidSubScores(scores) {
       return scores is map &&
              scores.keys().hasOnly(['visual', 'description', 'category', 'location', 'time']) &&
@@ -266,7 +284,7 @@ service cloud.firestore {
       return hasOnlyAllowedFields([
                'id', 'casePairCode', 'lostReportId', 'foundReportId', 'lostOwnerId', 'foundOwnerId',
                'confidenceScore', 'subScores', 'explanation', 'matchingMode', 'status',
-               'verificationQuestions', 'claimantAnswers', 'advisoryEvaluation',
+               'verificationQuestions', 'claimantAnswers', 'verificationAttempts', 'advisoryEvaluation',
                'finderDecisionNote', 'unlockedHandoffInstructions', 'createdAt', 'updatedAt'
              ]) &&
              hasRequiredFields([
@@ -287,6 +305,7 @@ service cloud.firestore {
              data.status in ['candidate', 'verification_requested', 'verification_submitted', 'verified', 'rejected', 'recovered'] &&
              (!('verificationQuestions' in data) || (data.verificationQuestions is list && data.verificationQuestions.size() <= 10)) &&
              (!('claimantAnswers' in data) || (data.claimantAnswers is list && data.claimantAnswers.size() <= 10)) &&
+             (!('verificationAttempts' in data) || (data.verificationAttempts is number && data.verificationAttempts >= 0 && data.verificationAttempts <= 5)) &&
              (!('advisoryEvaluation' in data) || isValidAdvisoryEvaluation(data.advisoryEvaluation)) &&
              (!('finderDecisionNote' in data) || data.finderDecisionNote == null || (data.finderDecisionNote is string && data.finderDecisionNote.size() <= 1000)) &&
              (data.unlockedHandoffInstructions == null || (data.unlockedHandoffInstructions is string && data.unlockedHandoffInstructions.size() <= 1000)) &&
@@ -326,6 +345,23 @@ service cloud.firestore {
              (!('relatedReportId' in data) || data.relatedReportId == null || isValidIdString(data.relatedReportId)) &&
              data.read is bool &&
              data.createdAt is timestamp;
+    }
+
+    function isMatchPairParticipant(matchData, callerUid, recipientUid) {
+      return (callerUid == matchData.lostOwnerId || callerUid == matchData.foundOwnerId) &&
+             (recipientUid == matchData.lostOwnerId || recipientUid == matchData.foundOwnerId);
+    }
+
+    function isMatchParticipantNotification(data, callerUid) {
+      return 'relatedMatchId' in data &&
+             data.relatedMatchId is string &&
+             isValidIdString(data.relatedMatchId) &&
+             exists(/databases/$(database)/documents/matches/$(data.relatedMatchId)) &&
+             isMatchPairParticipant(
+               get(/databases/$(database)/documents/matches/$(data.relatedMatchId)).data,
+               callerUid,
+               data.userId
+             );
     }
 
     // ===============================================================
@@ -395,6 +431,19 @@ service cloud.firestore {
       }
     }
 
+    // 3b. Report Secrets (Encrypted sealedClues isolated from public reports)
+    match /report_secrets/{reportId} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+      allow create: if isAuthenticated() &&
+                       request.resource.data.ownerId == request.auth.uid &&
+                       exists(/databases/$(database)/documents/reports/$(reportId)) &&
+                       get(/databases/$(database)/documents/reports/$(reportId)).data.ownerId == request.auth.uid &&
+                       isValidReportSecret(request.resource.data, reportId);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
     // 4. Matches (Participant-only access; finder-gated verification & handoff unlock)
     match /matches/{matchId} {
       allow read: if isAuthenticated() && (
@@ -409,6 +458,7 @@ service cloud.firestore {
                        ) &&
                        request.resource.data.status == 'candidate' &&
                        request.resource.data.unlockedHandoffInstructions == null &&
+                       (!('verificationAttempts' in request.resource.data) || request.resource.data.verificationAttempts == 0) &&
                        isValidMatch(request.resource.data);
 
       allow update: if isAuthenticated() &&
@@ -425,6 +475,18 @@ service cloud.firestore {
                          resource.data.status,
                          request.resource.data.status,
                          resource.data.foundOwnerId == request.auth.uid
+                       ) &&
+                       // verificationAttempts must be monotonically non-decreasing and only changed by lostOwnerId
+                       (!('verificationAttempts' in resource.data) || 'verificationAttempts' in request.resource.data) &&
+                       (
+                         !('verificationAttempts' in request.resource.data) ||
+                         (
+                           (!('verificationAttempts' in resource.data) || request.resource.data.verificationAttempts >= resource.data.verificationAttempts) &&
+                           (
+                             request.auth.uid == resource.data.lostOwnerId ||
+                             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verificationAttempts'])
+                           )
+                         )
                        ) &&
                        // Strict security invariant: ONLY foundOwnerId may approve/reject or touch finder decision/handoff fields
                        (
@@ -446,14 +508,18 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 5. In-App Notifications (Recipient-only read/update/delete)
+    // 5. In-App Notifications (Recipient-only read/update/delete; participant-verified create)
     match /notifications/{notificationId} {
       allow read, delete: if isAuthenticated() &&
                            resource.data.userId == request.auth.uid;
 
       allow create: if isAuthenticated() &&
                        request.resource.data.read == false &&
-                       isValidNotification(request.resource.data);
+                       isValidNotification(request.resource.data) &&
+                       (
+                         request.resource.data.userId == request.auth.uid ||
+                         isMatchParticipantNotification(request.resource.data, request.auth.uid)
+                       );
 
       allow update: if isAuthenticated() &&
                        resource.data.userId == request.auth.uid &&

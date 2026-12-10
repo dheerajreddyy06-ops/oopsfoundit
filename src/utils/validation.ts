@@ -51,3 +51,27 @@ export function generateCaseNumber(type: "lost" | "found"): string {
   const rand = Math.floor(1000 + Math.random() * 9000);
   return `${prefix}-${rand}`;
 }
+
+/**
+ * Minimizes public PII in report listings by stripping email domains
+ * and shortening multi-word names to "First L." format.
+ */
+export function formatPublicOwnerName(rawNameOrEmail: string): string {
+  const cleaned = rawNameOrEmail.trim();
+  if (!cleaned) return "Community Member";
+
+  const local = cleaned.includes("@") ? cleaned.split("@")[0] || "" : cleaned;
+  const parts = local
+    .replace(/[._-]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  if (parts.length === 0) return "Community Member";
+  if (parts.length === 1) {
+    return parts[0].slice(0, 24);
+  }
+  const first = parts[0].slice(0, 20);
+  const lastInitial = parts[parts.length - 1][0]?.toUpperCase() || "";
+  return lastInitial ? `${first} ${lastInitial}.` : first;
+}

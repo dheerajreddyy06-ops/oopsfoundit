@@ -14,7 +14,7 @@
 | **Frontend & Server** | Next.js (App Router, TypeScript, Tailwind CSS) on Vercel |
 | **Authentication & Database** | Firebase Authentication + Cloud Firestore (new dedicated Firebase project) |
 | **Media Storage** | Vercel Blob behind `src/services/storage.ts` adapter (optional Firebase Storage support) |
-| **AI Engine** | Google Gemini API (`gemini-2.5-flash`) strictly via server-side Route Handlers |
+| **AI Engine** | Google Gemini API (`gemini-3.5-flash-lite`) strictly via server-side Route Handlers |
 | **Design Direction** | Warm Editorial "Modern Casefile" (Light Mode) via Google Stitch MCP |
 | **Verification Tools** | Playwright MCP (Desktop & Mobile E2E) + Chrome DevTools MCP (Console, Network, A11y) |
 | **Repository Constraint** | Strict `< 10 MB` GitHub repository limit; environment variables only for all secrets |
@@ -94,8 +94,8 @@ The platform is designed for broad community use across **campuses, cafes, trans
 - On submit: saves public report + restricted private verification doc, then triggers `/api/match` against active `lost` reports.
 
 #### P0.4 Two-Stage Hybrid AI Matching Engine
-- **Stage 1 (On Upload):** `/api/analyze-image` invokes `gemini-2.5-flash` to extract structured JSON visual attributes and a concise visual summary.
-- **Stage 2 (On Report Submit or Manual Re-Match):** `/api/match` filters opposite-type active reports, computes configurable weighted sub-scores (`src/config/matching.ts`), and calls `gemini-2.5-flash` on top candidates to produce semantic similarity reasoning, a calibrated confidence score (`0.00–1.00`), and a clear human-readable explanation.
+- **Stage 1 (On Upload):** `/api/analyze-image` invokes `gemini-3.5-flash-lite` to extract structured JSON visual attributes and a concise visual summary.
+- **Stage 2 (On Report Submit or Manual Re-Match):** `/api/match` filters opposite-type active reports, computes configurable weighted sub-scores (`src/config/matching.ts`), and calls `gemini-3.5-flash-lite` on top candidates to produce semantic similarity reasoning, a calibrated confidence score (`0.00–1.00`), and a clear human-readable explanation.
 - **Deterministic Fallback Mode:** If `GEMINI_API_KEY` is missing, quota-limited, or errors out, the engine seamlessly executes deterministic weighted scoring (token overlap, category match, location token overlap, time proximity) and attaches `mode: "deterministic-fallback"` so the UI displays a transparent **Fallback Mode** badge rather than faking AI output.
 
 #### P0.5 Match Results & Explanations UI
@@ -203,7 +203,7 @@ flowchart LR
     U -->|"Authenticated Reads / UI State"| FS["Cloud Firestore"]
     U -->|"POST /api/upload"| API["Next.js Server Route Handlers (Vercel)"]
     API -->|"Store Image"| VB["Vercel Blob (via storage.ts adapter)"]
-    API -->|"Vision & Text Prompts (GEMINI_API_KEY)"| GM["Google Gemini API (gemini-2.5-flash)"]
+    API -->|"Vision & Text Prompts (GEMINI_API_KEY)"| GM["Google Gemini API (gemini-3.5-flash-lite)"]
     API -->|"Firebase Admin SDK (Verify ID Token, Read Private Clues, Mint Demo Tokens)"| FS
     API -->|"Mint Custom Auth Tokens"| FA
 ```
@@ -259,7 +259,7 @@ All mutating or privileged API routes verify the Firebase ID Token from `Authori
 | Endpoint | Method | Auth | Request Payload | Response / Behavior | Fallback Behavior |
 |---|---|---|---|---|---|
 | `/api/upload` | `POST` | Firebase User | `multipart/form-data` (`file`: PNG/JPEG/WebP, max 5 MB) | Validates MIME & size; stores via `src/services/storage.ts` (Vercel Blob); returns `{ url, pathname, size }`. | Returns clear `400/500` JSON error; client allows reporting without photo if desired or retries. |
-| `/api/analyze-image` | `POST` | Firebase User | `{ imageUrl }` or `{ base64Data, mimeType }` | Calls `gemini-2.5-flash` structured JSON extraction for `{ suggestedCategory, colors, material, brandOrModel, distinguishingMarks, summary, mode }`. | Returns `{ mode: "deterministic-fallback", ...emptyEditableDefaults }` with notice so user can fill fields manually. |
+| `/api/analyze-image` | `POST` | Firebase User | `{ imageUrl }` or `{ base64Data, mimeType }` | Calls `gemini-3.5-flash-lite` structured JSON extraction for `{ suggestedCategory, colors, material, brandOrModel, distinguishingMarks, summary, mode }`. | Returns `{ mode: "deterministic-fallback", ...emptyEditableDefaults }` with notice so user can fill fields manually. |
 | `/api/match` | `POST` | Firebase User | `{ reportId }` | Fetches source report + opposite-type `active` reports, runs weighted filter + Gemini pair analysis, writes/updates `matches` & `notifications`, returns ranked matches. | Runs deterministic weighted scoring (`mode: "deterministic-fallback"`) with clear factor-by-factor explanation. |
 | `/api/verify/questions` | `POST` | Firebase User (Claimant) | `{ matchId }` | Reads `reports/{foundId}/private/verification`, prompts Gemini to generate 2–3 non-leaking questions, saves to `matches/{id}`, sets `verification_requested`. | Formats finder's private clue prompts into generic safe questions using template rules without exposing clue values. |
 | `/api/verify/evaluate` | `POST` | Firebase User (Claimant) | `{ matchId, answers: string[] }` | Evaluates answers against private clues via Gemini (`advisoryScore`, `advisoryVerdict`, `reasoningSummary`), sets `verification_submitted`, notifies finder. | Performs keyword/token similarity check (`advisoryMode: "deterministic-fallback"`) and forwards answers directly for finder manual review. |
@@ -364,7 +364,7 @@ All weights, thresholds, and model identifiers live in `src/config/matching.ts` 
 - **Candidate Display Threshold:** `0.45` (matches scoring `< 0.45` are suppressed to avoid noise)
 - **High-Confidence Threshold:** `0.75`
 - **Max Candidates Evaluated per Run:** `10` (pre-ranked deterministically before Gemini pair scoring to minimize latency and token quota usage)
-- **Primary Gemini Model:** `gemini-2.5-flash` (overridable via `GEMINI_MODEL` env var)
+- **Primary Gemini Model:** `gemini-3.5-flash-lite` (overridable via `GEMINI_MODEL` env var)
 
 ### Deterministic Fallback Mode
 
@@ -433,7 +433,7 @@ Every interactive view must implement explicit **Loading** (skeleton/spinner), *
 ```env
 # --- Gemini AI (Server-Only) ---
 GEMINI_API_KEY=
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 
 # --- Firebase Client SDK (Public Web Config) ---
 NEXT_PUBLIC_FIREBASE_API_KEY=
@@ -489,7 +489,7 @@ NEXT_PUBLIC_ENABLE_DEMO_WORKSPACE=true
 - [ ] User can submit a Lost Item report with photograph and structured details.
 - [ ] User can submit a Found Item report with photograph, private clues, and handoff instructions.
 - [ ] Photographs upload to Vercel Blob and render reliably across views.
-- [ ] AI matching analyzes real report data using configurable weights (`src/config/matching.ts`) and Gemini (`gemini-2.5-flash`), with a labeled Deterministic Fallback.
+- [ ] AI matching analyzes real report data using configurable weights (`src/config/matching.ts`) and Gemini (`gemini-3.5-flash-lite`), with a labeled Deterministic Fallback.
 - [ ] Match results display confidence scores, factor breakdowns, and human-readable explanations.
 - [ ] Ownership verification generates safe questions, evaluates answers advisory-only, and requires manual Finder approval before unlocking handoff contact info.
 - [ ] Recovery status updates across Match and linked Lost/Found reports, with in-app notifications.

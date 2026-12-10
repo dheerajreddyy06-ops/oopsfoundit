@@ -5,12 +5,14 @@ import type {
   MatchRecord,
   NotificationItem,
   PrivateVerificationData,
+  ReportSecretRecord,
   UserProfile,
 } from "@/types";
 
 export interface LocalSandboxDatabase {
   users: Record<string, UserProfile>;
   reports: Record<string, ItemReport>;
+  reportSecrets: Record<string, ReportSecretRecord>;
   privateVerification: Record<string, PrivateVerificationData>;
   matches: Record<string, MatchRecord>;
   notifications: Record<string, NotificationItem>;
@@ -21,6 +23,7 @@ const DB_PATH = path.join(process.cwd(), ".local-demo-db.json");
 const EMPTY_DB: LocalSandboxDatabase = {
   users: {},
   reports: {},
+  reportSecrets: {},
   privateVerification: {},
   matches: {},
   notifications: {},
@@ -35,6 +38,7 @@ export async function readLocalDb(): Promise<LocalSandboxDatabase> {
     return {
       users: parsed.users || {},
       reports: parsed.reports || {},
+      reportSecrets: parsed.reportSecrets || {},
       privateVerification: parsed.privateVerification || {},
       matches: parsed.matches || {},
       notifications: parsed.notifications || {},

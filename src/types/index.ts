@@ -92,6 +92,13 @@ export interface ItemReport {
   updatedAt: string;
 }
 
+export interface ReportSecretRecord {
+  reportId: string;
+  ownerId: string;
+  sealedClues: string;
+  createdAt: string;
+}
+
 export interface SubScores {
   visual: number;
   description: number;
@@ -121,6 +128,7 @@ export interface MatchRecord {
   status: MatchStatus;
   verificationQuestions: string[];
   claimantAnswers: string[];
+  verificationAttempts?: number;
   advisoryEvaluation: AdvisoryEvaluation | null;
   finderDecisionNote: string | null;
   unlockedHandoffInstructions: string | null;

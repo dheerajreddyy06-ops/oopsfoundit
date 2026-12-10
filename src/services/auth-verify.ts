@@ -6,6 +6,7 @@ export interface VerifiedCaller {
   email: string;
   name: string;
   mode: "firebase" | "sandbox";
+  rawToken?: string;
 }
 
 interface CertCache {
@@ -115,7 +116,9 @@ export async function verifyRequestCaller(
 
   if (projectId) {
     if (!bearerToken) return null;
-    return verifyFirebaseIdToken(bearerToken, projectId);
+    const caller = await verifyFirebaseIdToken(bearerToken, projectId);
+    if (!caller) return null;
+    return { ...caller, rawToken: bearerToken };
   }
 
   // Local Sandbox Mode when Firebase is not yet configured

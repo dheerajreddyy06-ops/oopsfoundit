@@ -10,7 +10,7 @@ An AI-powered Lost & Found platform that connects people who have lost belonging
 
 - **Frontend & Server API:** Next.js 15 (App Router, TypeScript, Tailwind CSS)
 - **Design System:** Warm Editorial **"Modern Casefile"** (designed with Google Stitch MCP)
-- **AI Intelligence:** Google Gemini API (`@google/genai`, `gemini-2.5-flash`) via server-only Route Handlers with a transparent **Deterministic Fallback Mode** when `GEMINI_API_KEY` is unset or rate-limited
+- **AI Intelligence:** Google Gemini API (`@google/genai`, `gemini-3.5-flash-lite`) via server-only Route Handlers with bounded parallel matching, rate limiting, structured logging, and a transparent **Deterministic Fallback Mode** when `GEMINI_API_KEY` is unset or rate-limited
 - **Auth & Persistence:** Firebase Authentication (Email/Password, Google Sign-In, gated Demo Workspace) + Cloud Firestore + `firestore.rules` (with a clearly badged **Local Sandbox Mode** for offline/pre-Firebase testing)
 - **Image Storage:** Vercel Blob (`@vercel/blob`) via `src/services/storage.ts` adapter
 
@@ -19,7 +19,8 @@ An AI-powered Lost & Found platform that connects people who have lost belonging
 - **Lost & Found Intake:** Upload item photos for automatic Gemini visual attribute extraction (colors, brand/model, material, distinguishing marks) editable before submission.
 - **Configurable Hybrid Matching (`src/config/matching.ts`):** Evaluates opposite-type reports across 5 weighted dimensions (Visual `30%`, Description `25%`, Category `15%`, Location `15%`, Timeline `15%`) and explains why two reports match.
 - **Privacy-Preserving Ownership Verification:**
-  - Finders attach 1–3 private clues (`reports/{id}/private/verification`) and server-sealed AES-256-GCM clues—never shown in public listings.
+  - Finders attach 1–3 private clues (`reports/{id}/private/verification`) and isolated server-sealed AES-256-GCM clues (`report_secrets/{id}`) — completely stripped from public `reports` listings.
+  - Server routes (`/api/match`, `/api/verify/questions`, `/api/verify/evaluate`) verify Firebase ID tokens and load authoritative Firestore records server-side with participant authorization and a 5-attempt cap per match.
   - Gemini generates non-leaking verification questions and produces an **advisory-only** evaluation of claimant answers.
   - **Mandatory Human Gate:** Only the Finder can manually approve ownership to unlock handoff instructions and mark the case **Recovered**.
 - **Hackathon Judge Demo Workspace:** Switch cleanly between **Demo Finder** and **Demo Seeker** (zero hardcoded passwords) and optionally load sample cases.
@@ -39,8 +40,9 @@ An AI-powered Lost & Found platform that connects people who have lost belonging
    ```bash
    npm run dev
    ```
-4. Typecheck & build:
+4. Typecheck, benchmark & build:
    ```bash
+   npm run eval:matching
    npm run typecheck
    npm run build
    ```

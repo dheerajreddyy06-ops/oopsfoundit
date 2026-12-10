@@ -1,7 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
-import { ChevronDown, ImagePlus, Loader2, Sparkles, X } from "lucide-react";
+import React, { useRef, useState } from "react";
+import {
+  ChevronDown,
+  ImagePlus,
+  Loader2,
+  RotateCcw,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import {
   analyzeUploadedImage,
@@ -25,16 +32,15 @@ export function ImageUploadExtractor({
   onSuggestedCategory,
 }: ImageUploadExtractorProps) {
   const { getCallerSession } = useAuth();
+  const lastFileRef = useRef<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [newMark, setNewMark] = useState("");
 
-  async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  async function processFile(file: File) {
+    lastFileRef.current = file;
     const session = getCallerSession();
     if (!session) {
       setError("Please sign in first to upload a photo.");
@@ -42,7 +48,7 @@ export function ImageUploadExtractor({
     }
 
     setError(null);
-    setStatusMessage(null);
+    setStatusMessage("Step 1/2: Uploading photo...");
     setUploading(true);
 
     try {
@@ -51,6 +57,7 @@ export function ImageUploadExtractor({
       setUploading(false);
 
       setAnalyzing(true);
+      setStatusMessage("Step 2/2: Reading visual clues...");
       const analysis = await analyzeUploadedImage(session, uploaded.url);
       onAttributesChange(analysis.attributes);
       if (
@@ -67,11 +74,18 @@ export function ImageUploadExtractor({
           : "Photo uploaded! You can optionally add colors or brand details below."
       );
     } catch (err) {
+      setStatusMessage(null);
       setError(err instanceof Error ? err.message : "Upload failed.");
     } finally {
       setUploading(false);
       setAnalyzing(false);
     }
+  }
+
+  async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await processFile(file);
   }
 
   function addMark() {
@@ -160,9 +174,19 @@ export function ImageUploadExtractor({
       )}
 
       {error && (
-        <p className="rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 px-3 py-2 text-xs text-[#DC2626]">
-          {error}
-        </p>
+        <div className="rounded-lg bg-[#FEF2F2] border border-[#DC2626]/30 px-3 py-2 text-xs text-[#DC2626] flex items-center justify-between gap-2">
+          <span>{error}</span>
+          {lastFileRef.current && (
+            <button
+              type="button"
+              onClick={() => lastFileRef.current && void processFile(lastFileRef.current)}
+              className="inline-flex items-center gap-1 rounded-md bg-white border border-[#DC2626]/30 px-2.5 py-1 text-[11px] font-semibold text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer shrink-0"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>Retry Upload</span>
+            </button>
+          )}
+        </div>
       )}
 
       {statusMessage && (
@@ -188,7 +212,6 @@ export function ImageUploadExtractor({
         </div>
       )}
 
-      {/* Optional collapsible editor so users aren't overwhelmed by empty fields */}
       <details className="rounded-lg border border-[#E7E2D8] bg-[#FAF8F5] px-3.5 py-2.5 text-xs">
         <summary className="cursor-pointer font-semibold text-[#475569] hover:text-[#0F172A] flex items-center justify-between list-none">
           <span>Edit AI-detected details (optional)</span>

@@ -255,6 +255,8 @@ export default function MatchDetailPage() {
 
   const isClaimant = user.uid === match.lostOwnerId;
   const isFinder = user.uid === match.foundOwnerId;
+  const attemptsUsed = Number(match.verificationAttempts || 0);
+  const attemptsRemaining = Math.max(0, 5 - attemptsUsed);
   const currentStepIdx =
     match.status === "recovered"
       ? 3
@@ -385,9 +387,16 @@ export default function MatchDetailPage() {
                   Answer what you remember to claim this item
                 </h2>
               </div>
-              <span className="rounded-md bg-[#F3EFE6] px-2.5 py-1 text-[11px] font-medium text-[#475569]">
-                Exact wording not required
-              </span>
+              <div className="flex items-center gap-2">
+                {attemptsUsed > 0 && (
+                  <span className="rounded-md bg-[#FEF3C7] px-2.5 py-1 text-[11px] font-medium text-[#B45309]">
+                    {attemptsRemaining} attempt{attemptsRemaining === 1 ? "" : "s"} left
+                  </span>
+                )}
+                <span className="rounded-md bg-[#F3EFE6] px-2.5 py-1 text-[11px] font-medium text-[#475569]">
+                  Exact wording not required
+                </span>
+              </div>
             </div>
 
             {activeQuestions.map((question, idx) => (
@@ -410,20 +419,26 @@ export default function MatchDetailPage() {
               </div>
             ))}
 
-            <button
-              type="submit"
-              disabled={busyAction !== null}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#D97706] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#B45309] cursor-pointer disabled:opacity-60"
-            >
-              {busyAction === "submit" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <ShieldCheck className="h-4 w-4" />
-              )}
-              <span>
-                {busyAction === "submit" ? "Sending..." : "Submit My Answer"}
-              </span>
-            </button>
+            {attemptsUsed >= 5 ? (
+              <div className="rounded-lg border border-[#DC2626]/30 bg-[#FEF2F2] p-3 text-xs text-[#DC2626]">
+                Maximum 5 verification attempts reached for this match. Please contact the finder if your post was declined in error.
+              </div>
+            ) : (
+              <button
+                type="submit"
+                disabled={busyAction !== null}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#D97706] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#B45309] cursor-pointer disabled:opacity-60"
+              >
+                {busyAction === "submit" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <ShieldCheck className="h-4 w-4" />
+                )}
+                <span>
+                  {busyAction === "submit" ? "Sending..." : "Submit My Answer"}
+                </span>
+              </button>
+            )}
           </form>
         ) : isClaimant && match.status === "verification_submitted" ? (
           <div className="space-y-3">

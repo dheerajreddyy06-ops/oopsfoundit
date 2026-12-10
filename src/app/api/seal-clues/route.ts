@@ -1,23 +1,72 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyRequestCaller } from "@/services/auth-verify";
 import { generateVerificationQuestions } from "@/services/gemini";
 import { sealClues } from "@/utils/crypto";
+import { logApiEvent } from "@/utils/logger";
+import {
+  checkRateLimit,
+  getClientIp,
+  readBoundedJson,
+} from "@/utils/rate-limit";
 import { sanitizeClues, sanitizeText } from "@/utils/validation";
 
 export async function POST(req: NextRequest) {
+  const startedAt = Date.now();
+  const requestId = crypto.randomUUID();
+
   const caller = await verifyRequestCaller(req);
   if (!caller) {
+    logApiEvent({
+      route: "/api/seal-clues",
+      requestId,
+      status: 401,
+      latencyMs: Date.now() - startedAt,
+    });
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  try {
-    const body = (await req.json()) as {
-      clues?: unknown;
-      itemTitle?: string;
-      category?: string;
-    };
+  const rl = checkRateLimit(
+    `seal-clues:${caller.uid}:${getClientIp(req)}`,
+    15,
+    60_000
+  );
+  if (!rl.allowed) {
+    logApiEvent({
+      route: "/api/seal-clues",
+      requestId,
+      uid: caller.uid,
+      status: 429,
+      latencyMs: Date.now() - startedAt,
+    });
+    return NextResponse.json(
+      { error: `Too many requests. Please retry in ${rl.retryAfterSeconds}s.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }
+    );
+  }
 
-    const clues = sanitizeClues(body.clues);
+  const bodyResult = await readBoundedJson<{
+    clues?: unknown;
+    itemTitle?: string;
+    category?: string;
+  }>(req, 16_384);
+
+  if (!bodyResult.ok) {
+    logApiEvent({
+      route: "/api/seal-clues",
+      requestId,
+      uid: caller.uid,
+      status: bodyResult.status,
+      latencyMs: Date.now() - startedAt,
+    });
+    return NextResponse.json(
+      { error: bodyResult.error },
+      { status: bodyResult.status }
+    );
+  }
+
+  try {
+    const clues = sanitizeClues(bodyResult.data.clues);
     if (clues.length === 0) {
       return NextResponse.json(
         { error: "At least one private verification clue is required." },
@@ -25,8 +74,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const itemTitle = sanitizeText(body.itemTitle, 120) || "Found Item";
-    const category = sanitizeText(body.category, 60) || "Other";
+    const itemTitle = sanitizeText(bodyResult.data.itemTitle, 120) || "Found Item";
+    const category = sanitizeText(bodyResult.data.category, 60) || "Other";
 
     const sealedClues = sealClues(clues);
     const { questions, mode } = await generateVerificationQuestions(
@@ -34,6 +83,16 @@ export async function POST(req: NextRequest) {
       itemTitle,
       category
     );
+
+    logApiEvent({
+      route: "/api/seal-clues",
+      requestId,
+      uid: caller.uid,
+      status: 200,
+      latencyMs: Date.now() - startedAt,
+      mode,
+      meta: { clueCount: clues.length },
+    });
 
     return NextResponse.json({
       sealedClues,
@@ -43,6 +102,14 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Failed to seal verification clues.";
+    logApiEvent({
+      route: "/api/seal-clues",
+      requestId,
+      uid: caller.uid,
+      status: 500,
+      latencyMs: Date.now() - startedAt,
+      meta: { errorCode: "seal_failed" },
+    });
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

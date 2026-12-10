@@ -9,7 +9,7 @@ import { CaseCard } from "@/components/CaseCard";
 import { ITEM_CATEGORIES } from "@/config/matching";
 import {
   claimFoundReportDirectly,
-  listPublicReports,
+  listPublicReportsPage,
 } from "@/services/data-client";
 import type { ItemReport, ReportStatus, ReportType } from "@/types";
 
@@ -18,6 +18,9 @@ export default function ExplorePage() {
   const { user, getCallerSession, refreshNotifications } = useAuth();
 
   const [reports, setReports] = useState<ItemReport[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,9 +39,13 @@ export default function ExplorePage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    listPublicReports()
-      .then((data) => {
-        if (active) setReports(data);
+    listPublicReportsPage(24)
+      .then((page) => {
+        if (active) {
+          setReports(page.reports);
+          setHasMore(page.hasMore);
+          setNextCursor(page.nextCursor);
+        }
       })
       .catch(() => {
         if (active) setError("Unable to load items right now.");
@@ -50,6 +57,24 @@ export default function ExplorePage() {
       active = false;
     };
   }, []);
+
+  async function handleLoadMore() {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await listPublicReportsPage(24, nextCursor);
+      setReports((prev) => {
+        const seen = new Set(prev.map((r) => r.id));
+        return [...prev, ...page.reports.filter((r) => !seen.has(r.id))];
+      });
+      setHasMore(page.hasMore);
+      setNextCursor(page.nextCursor);
+    } catch {
+      setError("Could not load additional items right now.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   const filtered = useMemo(() => {
     const q = queryText.trim().toLowerCase();
@@ -305,14 +330,30 @@ export default function ExplorePage() {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filtered.map((report) => (
-            <CaseCard
-              key={report.id}
-              report={report}
-              actionSlot={renderCardAction(report)}
-            />
-          ))}
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {filtered.map((report) => (
+              <CaseCard
+                key={report.id}
+                report={report}
+                actionSlot={renderCardAction(report)}
+              />
+            ))}
+          </div>
+
+          {hasMore && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={() => void handleLoadMore()}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#E7E2D8] bg-white px-5 py-2.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F3EFE6] cursor-pointer disabled:opacity-60"
+              >
+                {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>{loadingMore ? "Loading..." : "Load More Items"}</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 
