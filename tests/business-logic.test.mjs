@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { srcUrl } from "./ts-loader.mjs";
 
+const { buildAttributesForDraft, rankMatchingReports } = await import(
+  srcUrl("src/components/chat/chat-helpers.ts")
+);
 const { cleanEnvValue, FIELD_LIMITS } = await import(srcUrl("src/config/limits.ts"));
 const { MATCHING_THRESHOLDS, MATCHING_WEIGHTS, SCORING_CONFIG } = await import(
   srcUrl("src/config/matching.ts")
@@ -609,4 +612,86 @@ test("compareReportsByLatestListing sorts 10:30 PM strictly before 10:00 PM and 
   assert.equal(cleanEnvValue('  "gemini-3.5-flash-lite\\n"  '), "gemini-3.5-flash-lite");
   assert.equal(cleanEnvValue("'secret-token'"), "secret-token");
   assert.equal(cleanEnvValue("   "), undefined);
+});
+
+test("Chat helpers rank matching reports by opposite type/recency and build draft attributes safely", () => {
+  const olderFound = makeReport({
+    id: "found-older",
+    type: "found",
+    title: "Black Sony WH-1000XM5 Headphones",
+    locationArea: "Library desk",
+  });
+  olderFound.createdAt = "2026-12-10T20:00:00.000Z";
+
+  const newerFound = makeReport({
+    id: "found-newer",
+    type: "found",
+    title: "Black Sony Headphones Case",
+    locationArea: "Student Hub",
+  });
+  newerFound.createdAt = "2026-12-10T22:30:00.000Z";
+
+  const lostSame = makeReport({
+    id: "lost-same",
+    type: "lost",
+    title: "Sony Headphones",
+  });
+
+  const ranked = rankMatchingReports(
+    [olderFound, lostSame, newerFound],
+    {
+      intent: "lost",
+      reply: "Checking matches",
+      searchKeywords: "Sony Headphones",
+      matchedIds: ["found-newer"],
+      mode: "deterministic-fallback",
+      extracted: {
+        title: "Sony Headphones",
+        category: "Electronics",
+        description: "Black Sony wireless headphones",
+        locationArea: "Library",
+        colors: ["Black"],
+        missingFields: [],
+      },
+    },
+    "I lost my Sony headphones"
+  );
+
+  assert.equal(ranked[0].id, "found-newer");
+  assert.ok(ranked.every((r) => r.id !== "found-other"));
+
+  const latestRecover = rankMatchingReports(
+    [olderFound, lostSame, newerFound],
+    {
+      intent: "recover",
+      reply: "Recent items",
+      searchKeywords: "",
+      matchedIds: [],
+      mode: "deterministic-fallback",
+      extracted: {
+        title: "",
+        category: "Other",
+        description: "",
+        locationArea: "",
+        colors: [],
+        missingFields: [],
+      },
+    },
+    "recover my latest found item"
+  );
+  assert.deepEqual(
+    latestRecover.map((r) => r.id),
+    ["found-newer", "found-older"]
+  );
+
+  const attrs = buildAttributesForDraft({
+    title: "Blue Wallet",
+    category: "Wallets & Bags",
+    description: "Small blue wallet",
+    locationArea: "Hall 4",
+    colors: ["Blue", "Navy"],
+    missingFields: [],
+  });
+  assert.deepEqual(attrs.colors, ["Blue", "Navy"]);
+  assert.equal(attrs.extractionMode, "manual");
 });

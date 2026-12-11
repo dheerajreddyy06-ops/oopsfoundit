@@ -15,6 +15,7 @@ import { SampleCaseSeeder } from "@/components/report/SampleCaseSeeder";
 import { DashboardStats } from "@/components/dashboard/DashboardStats";
 import { MatchListCard } from "@/components/dashboard/MatchListCard";
 import { NotificationsPanel } from "@/components/dashboard/NotificationsPanel";
+import { getDemoShortDisplayName } from "@/config/demo";
 import { MATCHING_THRESHOLDS } from "@/config/matching";
 import {
   getUserDashboardData,
@@ -31,7 +32,7 @@ type DashTab = "matches" | "reports" | "notifications";
 
 function formatGreetingName(user: ActiveUser): string {
   if (user.isDemo) {
-    return user.demoPersona === "finder" ? "Demo User 1" : "Demo User 2";
+    return getDemoShortDisplayName(user.demoPersona);
   }
   return user.displayName.split(" ")[0] || user.displayName;
 }

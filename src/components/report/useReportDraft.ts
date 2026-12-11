@@ -132,6 +132,24 @@ export function useReportDraft(draftKey: string) {
     [removeStoredDraft]
   );
 
+  const applyImageSuggestions = useCallback(
+    (
+      patch: { title?: string; description?: string; category?: ItemCategory },
+      forceOverwrite = false
+    ) => {
+      if (patch.category) setCategory(patch.category);
+      if (patch.title) {
+        setTitle((prev) => (forceOverwrite || !prev.trim() ? patch.title! : prev));
+      }
+      if (patch.description) {
+        setDescription((prev) =>
+          forceOverwrite || !prev.trim() ? patch.description! : prev
+        );
+      }
+    },
+    []
+  );
+
   return {
     title,
     setTitle,
@@ -150,6 +168,7 @@ export function useReportDraft(draftKey: string) {
     attributes,
     setAttributes,
     draftRestored,
+    applyImageSuggestions,
     clearDraft,
     removeStoredDraft,
   };

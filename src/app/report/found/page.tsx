@@ -15,7 +15,7 @@ import { ReportDetailsFields } from "@/components/report/ReportDetailsFields";
 import { useReportDraft } from "@/components/report/useReportDraft";
 import { FIELD_LIMITS } from "@/config/limits";
 import { createReportAndRunMatching } from "@/services/data-client";
-import type { ItemCategory, PrivateClue } from "@/types";
+import type { PrivateClue } from "@/types";
 import { toSafeIsoDate } from "@/utils/validation";
 
 const DRAFT_KEY = "lfd_draft_found_v1";
@@ -49,6 +49,7 @@ export default function ReportFoundPage() {
     attributes,
     setAttributes,
     draftRestored,
+    applyImageSuggestions,
     clearDraft,
     removeStoredDraft,
   } = useReportDraft(DRAFT_KEY);
@@ -64,19 +65,6 @@ export default function ReportFoundPage() {
   );
   const [error, setError] = useState<string | null>(null);
   const submitting = submitStage !== "idle";
-
-  function applyImageSuggestions(
-    patch: { title?: string; description?: string; category?: ItemCategory },
-    forceOverwrite = false
-  ) {
-    if (patch.category) setCategory(patch.category);
-    if (patch.title && (forceOverwrite || !title.trim())) {
-      setTitle(patch.title);
-    }
-    if (patch.description && (forceOverwrite || !description.trim())) {
-      setDescription(patch.description);
-    }
-  }
 
   function handleClearDraft() {
     clearDraft(() => {

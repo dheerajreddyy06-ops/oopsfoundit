@@ -189,37 +189,39 @@ function ExploreContent() {
     setClaimError(null);
   }
 
-  async function executeClaim(target: ItemReport, area: string, desc: string) {
-    const session = getCallerSession();
-    if (!session) return;
+  const executeClaim = useCallback(
+    async (target: ItemReport, area: string, desc: string) => {
+      const session = getCallerSession();
+      if (!session) return;
 
-    setClaiming(true);
-    setClaimError(null);
-    try {
-      const { match } = await claimFoundReportDirectly(session, target, {
-        locationArea: area,
-        locationLandmark: "",
-        description: desc,
-      });
-      await refreshNotifications();
-      setClaimTarget(null);
-      router.push(`/matches/${match.id}`);
-    } catch (err) {
-      setClaimError(
-        err instanceof Error ? err.message : "Could not start claim."
-      );
-    } finally {
-      setClaiming(false);
-    }
-  }
+      setClaiming(true);
+      setClaimError(null);
+      try {
+        const { match } = await claimFoundReportDirectly(session, target, {
+          locationArea: area,
+          locationLandmark: "",
+          description: desc,
+        });
+        await refreshNotifications();
+        setClaimTarget(null);
+        router.push(`/matches/${match.id}`);
+      } catch (err) {
+        setClaimError(
+          err instanceof Error ? err.message : "Could not start claim."
+        );
+      } finally {
+        setClaiming(false);
+      }
+    },
+    [getCallerSession, refreshNotifications, router]
+  );
 
   useEffect(() => {
     if (!pendingClaimSubmitRef.current || !user) return;
     const pending = pendingClaimSubmitRef.current;
     pendingClaimSubmitRef.current = null;
     void executeClaim(pending.target, pending.area, pending.desc);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+  }, [executeClaim, user]);
 
   async function handleClaimSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -261,39 +263,38 @@ function ExploreContent() {
     setFoundError(null);
   }
 
-  async function executeFoundResponse(
-    target: ItemReport,
-    payload: FoundResponsePayload
-  ) {
-    const session = getCallerSession();
-    if (!session) return;
+  const executeFoundResponse = useCallback(
+    async (target: ItemReport, payload: FoundResponsePayload) => {
+      const session = getCallerSession();
+      if (!session) return;
 
-    setFoundSubmitting(true);
-    setFoundError(null);
-    try {
-      const { match } = await respondFoundToLostReport(session, target, payload);
-      setReports((prev) =>
-        prev.map((r) => (r.id === target.id ? { ...r, status: "matched" } : r))
-      );
-      await refreshNotifications();
-      setFoundTarget(null);
-      router.push(`/matches/${match.id}`);
-    } catch (err) {
-      setFoundError(
-        err instanceof Error ? err.message : "Could not submit found details."
-      );
-    } finally {
-      setFoundSubmitting(false);
-    }
-  }
+      setFoundSubmitting(true);
+      setFoundError(null);
+      try {
+        const { match } = await respondFoundToLostReport(session, target, payload);
+        setReports((prev) =>
+          prev.map((r) => (r.id === target.id ? { ...r, status: "matched" } : r))
+        );
+        await refreshNotifications();
+        setFoundTarget(null);
+        router.push(`/matches/${match.id}`);
+      } catch (err) {
+        setFoundError(
+          err instanceof Error ? err.message : "Could not submit found details."
+        );
+      } finally {
+        setFoundSubmitting(false);
+      }
+    },
+    [getCallerSession, refreshNotifications, router]
+  );
 
   useEffect(() => {
     if (!pendingFoundSubmitRef.current || !user) return;
     const pending = pendingFoundSubmitRef.current;
     pendingFoundSubmitRef.current = null;
     void executeFoundResponse(pending.target, pending.payload);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+  }, [executeFoundResponse, user]);
 
   async function handleFoundSubmit(payload: FoundResponsePayload) {
     if (!foundTarget) return;

@@ -26,6 +26,11 @@ export function getDemoIdentity(persona: DemoPersona): DemoIdentity {
   return DEMO_IDENTITIES[persona];
 }
 
+/** Short header/greeting label shown when testing both demo personas side by side. */
+export function getDemoShortDisplayName(persona?: DemoPersona): string {
+  return persona === "seeker" ? "Demo User 2" : "Demo User 1";
+}
+
 /** Builds a realistic sample found report payload for interactive demo walkthroughs. */
 export function buildSampleFoundCaseInput(
   now = new Date()

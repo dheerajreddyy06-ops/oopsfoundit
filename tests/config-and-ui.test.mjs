@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { srcUrl } from "./ts-loader.mjs";
 
-const { buildSampleFoundCaseInput, getDemoIdentity } = await import(
-  srcUrl("src/config/demo.ts")
-);
+const {
+  buildSampleFoundCaseInput,
+  getDemoIdentity,
+  getDemoShortDisplayName,
+} = await import(srcUrl("src/config/demo.ts"));
 const {
   API_PAYLOAD_LIMITS,
   EXTERNAL_ENDPOINTS,
@@ -214,4 +216,6 @@ test("parseJsonSafe, deriveDemoSecret, logger, scrypt edge checks, and owner dis
 
   assert.equal(formatPublicOwnerName("Demo Finder (Maya)"), "Demo M.");
   assert.equal(formatPublicOwnerName("Demo Owner (Alex)"), "Demo A.");
+  assert.equal(getDemoShortDisplayName("finder"), "Demo User 1");
+  assert.equal(getDemoShortDisplayName("seeker"), "Demo User 2");
 });

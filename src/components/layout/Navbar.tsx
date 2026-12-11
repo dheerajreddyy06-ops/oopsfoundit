@@ -20,7 +20,7 @@ import {
 import { useAuth } from "@/components/layout/AuthProvider";
 import { BrandLogo } from "@/components/layout/BrandLogo";
 import { useTheme } from "@/components/layout/ThemeProvider";
-import type { DemoPersona } from "@/config/demo";
+import { getDemoShortDisplayName, type DemoPersona } from "@/config/demo";
 
 const DEMO_USERS: ReadonlyArray<{
   persona: DemoPersona;
@@ -99,12 +99,9 @@ export function Navbar() {
   }
 
   const showDemoSwitcher = demoWorkspaceEnabled;
-  const demoDisplayLabel =
-    user?.isDemo && user.demoPersona === "seeker"
-      ? "Demo User 2"
-      : user?.isDemo
-        ? "Demo User 1"
-        : user?.displayName;
+  const demoDisplayLabel = user?.isDemo
+    ? getDemoShortDisplayName(user.demoPersona)
+    : user?.displayName;
   const isDark = mounted && theme === "dark";
   const themeLabel = isDark ? "Switch to light mode" : "Switch to dark mode";
 

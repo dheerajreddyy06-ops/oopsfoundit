@@ -8,10 +8,6 @@
   --line-color: #fffa;
   --grid-color: #fff3;
   --btn-ink: #fffd;
-  --btn-svg-stroke: #fff4;
-  --btn-svg-fill: #fff2;
-  --btn-svg-hover-stroke: #fffa;
-  --btn-svg-hover-fill: #fff3;
   position: relative;
   display: inline-flex;
   justify-content: center;
@@ -28,10 +24,6 @@
   --line-color: #111a;
   --grid-color: #1113;
   --btn-ink: #111d;
-  --btn-svg-stroke: #1114;
-  --btn-svg-fill: #1112;
-  --btn-svg-hover-stroke: #111a;
-  --btn-svg-hover-fill: #1113;
 }
 
 .threeui-dot-border-wrapper::after {

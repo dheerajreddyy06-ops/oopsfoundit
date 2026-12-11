@@ -5,18 +5,23 @@
 **Oops! Found It** (`oops-found-it`) is a Next.js 15 App Router + TypeScript application supporting dual storage/auth backends (Firebase Auth + Cloud Firestore + Vercel Blob in cloud mode, or `scrypt` + AES-256-GCM + serialized local JSON store in Local Sandbox Mode), persistent Light/Dark theming, serialized Owner/Finder demo persona switching, and Google Gemini AI (`@google/genai`) with deterministic scoring and evaluation fallbacks.
 
 ```
-Browser UI (Full-width App Router pages, Light/Dark Themes, WCAG 2.1 AA)
-  ├── src/components/layout/ -> Navbar, BrandLogo, ThemeProvider, AuthProvider
-  ├── src/components/report/ -> ReportDetailsFields, ImageUploadExtractor, DetectedObjectsPanel, CaseCard, ClaimModal
-  ├── / (Editorial overview + recent posts)
+Browser UI (Full-width App Router pages, Light/Dark Themes, WCAG 2.1 AA, @vercel/analytics)
+  ├── src/components/layout/    -> Navbar, BrandLogo, ThemeProvider, AuthProvider, WelcomeTutorialModal
+  ├── src/components/chat/      -> LostAndFoundChatbot, ChatMessageCards, ChatPublishPanel, AttachPhotoToItemBox, chat-helpers
+  ├── src/components/report/    -> ReportDetailsFields, ImageUploadExtractor, DetectedObjectsPanel, CaseCard, ClaimModal, FoundResponseModal
+  ├── src/components/tutorial/  -> Shared tutorialData walkthrough steps
+  ├── src/components/ui/        -> PromptInputBox, RectangleButtons, WordmarkFooter
+  ├── / (Editorial overview + Detective Chatbot + recent posts)
   ├── /auth (Email/Password, Google Sign-In, gated Demo Personas)
-  ├── /explore (Live <search> filter, CaseCard articles, ClaimModal focus-trapped dialog)
-  ├── /report/lost & /report/found (Photo upload -> AI object recognition & form auto-fill + clues)
+  ├── /explore (Live <search> filter, CaseCard/Table toggle, ClaimModal & FoundResponseModal)
+  ├── /report/lost & /report/found (Photo upload -> AI object recognition & form auto-fill + 2+ clues)
+  ├── /tutorial (First-visit & standalone plain-English walkthrough)
   ├── /dashboard -> src/components/dashboard/ (DashboardStats, MatchListCard, NotificationsPanel)
   └── /matches/[id] -> src/components/matches/ (RecoveryStepper, ClaimantVerificationCard, FinderReviewCard, RecoveryPassView)
           │
           ▼  (guardApiRoute: Origin/CSRF, Auth, Rate Limit, prototype-safe JSON, Cache-Control: no-store)
 Next.js API Route Handlers (src/app/api/*)
+  ├── /api/chat               -> Detective conversational intake + inline image identification
   ├── /api/upload             -> Magic-byte verification + Blob/local-disk adapter
   ├── /api/local-media/[file] -> Canonical path-prefix guard + CORP: same-origin
   ├── /api/analyze-image      -> SSRF URL check + Gemini Vision / timeout fallback
