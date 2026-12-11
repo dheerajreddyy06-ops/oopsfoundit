@@ -75,6 +75,7 @@ const localMediaRoute = await import(
   srcUrl("src/app/api/local-media/[filename]/route.ts")
 );
 const sandboxRoute = await import(srcUrl("src/app/api/sandbox/route.ts"));
+const chatRoute = await import(srcUrl("src/app/api/chat/route.ts"));
 
 const VALID_TEST_SECRET =
   "a-very-secure-32-plus-byte-verification-secret-for-tests";
@@ -1370,6 +1371,56 @@ test("HTTP route handlers enforce auth, validation, magic bytes, SSRF & Cache-Co
     );
     assert.equal(sbPatchAuth.status, 200);
 
+    const imgForbidden = await sandboxRoute.PATCH(
+      makeNextRequest(API_ENDPOINTS.sandbox, {
+        method: "PATCH",
+        headers: {
+          "x-sandbox-uid": "demo-finder-maya",
+          "x-vercel-forwarded-for": "198.51.100.393",
+        },
+        body: {
+          action: "updateReportImage",
+          reportId: "lost-vq-1",
+          imageUrl: "/api/local-media/test.png",
+        },
+      })
+    );
+    assert.equal(imgForbidden.status, 403);
+
+    const imgSsrf = await sandboxRoute.PATCH(
+      makeNextRequest(API_ENDPOINTS.sandbox, {
+        method: "PATCH",
+        headers: {
+          "x-sandbox-uid": "demo-seeker-alex",
+          "x-vercel-forwarded-for": "198.51.100.394",
+        },
+        body: {
+          action: "updateReportImage",
+          reportId: "lost-vq-1",
+          imageUrl: "http://169.254.169.254/latest/meta-data",
+        },
+      })
+    );
+    assert.equal(imgSsrf.status, 400);
+
+    const imgOk = await sandboxRoute.PATCH(
+      makeNextRequest(API_ENDPOINTS.sandbox, {
+        method: "PATCH",
+        headers: {
+          "x-sandbox-uid": "demo-seeker-alex",
+          "x-vercel-forwarded-for": "198.51.100.395",
+        },
+        body: {
+          action: "updateReportImage",
+          reportId: "lost-vq-1",
+          imageUrl: "/api/local-media/lost-only.png",
+        },
+      })
+    );
+    assert.equal(imgOk.status, 200);
+    const imgOkJson = await imgOk.json();
+    assert.equal(imgOkJson.report.imageUrl, "/api/local-media/lost-only.png");
+
     const sbGet = await sandboxRoute.GET(
       makeNextRequest(API_ENDPOINTS.sandbox, {
         method: "GET",
@@ -1378,6 +1429,11 @@ test("HTTP route handlers enforce auth, validation, magic bytes, SSRF & Cache-Co
     );
     assert.equal(sbGet.status, 200);
     assert.match(sbGet.headers.get("cache-control") || "", /no-store/);
+    const sbGetJson = await sbGet.json();
+    const updatedLost = sbGetJson.reports.find((r) => r.id === "lost-vq-1");
+    const untouchedFound = sbGetJson.reports.find((r) => r.id === "found-vq-1");
+    assert.equal(updatedLost.imageUrl, "/api/local-media/lost-only.png");
+    assert.equal(untouchedFound.imageUrl, null);
 
     const sbPatchUnauth = await sandboxRoute.PATCH(
       makeNextRequest(API_ENDPOINTS.sandbox, {
@@ -1407,5 +1463,111 @@ test("HTTP route handlers enforce auth, validation, magic bytes, SSRF & Cache-Co
     if (prevGeminiKey !== undefined) process.env.GEMINI_API_KEY = prevGeminiKey;
     if (prevProject !== undefined) process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = prevProject;
     if (prevBlob !== undefined) process.env.BLOB_READ_WRITE_TOKEN = prevBlob;
+  }
+});
+
+test("/api/chat validates CSRF, image signatures, and returns structured chatbot turns", async () => {
+  const prevGeminiKey = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+
+  try {
+    const csrfRes = await chatRoute.POST(
+      makeNextRequest(API_ENDPOINTS.chat, {
+        headers: {
+          origin: "https://evil.example",
+          "x-vercel-forwarded-for": "198.51.100.71",
+        },
+        body: { message: "I lost my headphones" },
+      })
+    );
+    assert.equal(csrfRes.status, 403);
+    assert.match(csrfRes.headers.get("cache-control") || "", /no-store/);
+
+    const emptyRes = await chatRoute.POST(
+      makeNextRequest(API_ENDPOINTS.chat, {
+        headers: { "x-vercel-forwarded-for": "198.51.100.72" },
+        body: { message: "   " },
+      })
+    );
+    assert.equal(emptyRes.status, 400);
+    assert.match(emptyRes.headers.get("cache-control") || "", /no-store/);
+
+    const spoofRes = await chatRoute.POST(
+      makeNextRequest(API_ENDPOINTS.chat, {
+        headers: { "x-vercel-forwarded-for": "198.51.100.73" },
+        body: {
+          message: "Check this photo",
+          mimeType: "image/png",
+          base64Data: Buffer.from("not-really-a-png-header-at-all").toString("base64"),
+        },
+      })
+    );
+    assert.equal(spoofRes.status, 400);
+
+    const textOk = await chatRoute.POST(
+      makeNextRequest(API_ENDPOINTS.chat, {
+        headers: { "x-vercel-forwarded-for": "198.51.100.74" },
+        body: {
+          message: "I lost my black Sony headphones near Library",
+          history: [{ role: "user", text: "Hi" }],
+          recentCatalog: [
+            {
+              id: "rep-1",
+              type: "found",
+              title: "Black Sony headphones",
+              category: "Electronics",
+              locationArea: "Library",
+            },
+          ],
+        },
+      })
+    );
+    assert.equal(textOk.status, 200);
+    assert.match(textOk.headers.get("cache-control") || "", /no-store/);
+    const textJson = await textOk.json();
+    assert.equal(textJson.intent, "lost");
+    assert.equal(textJson.mode, "deterministic-fallback");
+    assert.ok(typeof textJson.reply === "string" && textJson.reply.length > 0);
+    assert.equal(textJson.imageAnalysis, null);
+
+    const validPng1x1 =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+    const imageOk = await chatRoute.POST(
+      makeNextRequest(API_ENDPOINTS.chat, {
+        headers: { "x-vercel-forwarded-for": "198.51.100.75" },
+        body: {
+          mimeType: "image/png",
+          base64Data: validPng1x1,
+        },
+      })
+    );
+    assert.equal(imageOk.status, 200);
+    assert.match(imageOk.headers.get("cache-control") || "", /no-store/);
+    const imageJson = await imageOk.json();
+    assert.ok(imageJson.imageAnalysis);
+    assert.equal(imageJson.imageAnalysis.diagnosticCode, "NOT_CONFIGURED");
+
+    const foundTurn = await chatRoute.POST(
+      makeNextRequest(API_ENDPOINTS.chat, {
+        headers: { "x-vercel-forwarded-for": "198.51.100.76" },
+        body: { message: "I found silver keys at Library counter" },
+      })
+    );
+    assert.equal(foundTurn.status, 200);
+    const foundJson = await foundTurn.json();
+    assert.equal(foundJson.intent, "found");
+    assert.ok(foundJson.extracted.suggestedQuestion.length > 0);
+
+    const recoverTurn = await chatRoute.POST(
+      makeNextRequest(API_ENDPOINTS.chat, {
+        headers: { "x-vercel-forwarded-for": "198.51.100.77" },
+        body: { message: "I want to recover my black headphones" },
+      })
+    );
+    assert.equal(recoverTurn.status, 200);
+    const recoverJson = await recoverTurn.json();
+    assert.equal(recoverJson.intent, "recover");
+  } finally {
+    if (prevGeminiKey !== undefined) process.env.GEMINI_API_KEY = prevGeminiKey;
   }
 });

@@ -6,7 +6,7 @@
  * recording finder approve/reject decisions, and marking items recovered.
  */
 
-import { Timestamp, doc, getDoc, updateDoc } from "firebase/firestore";
+import { Timestamp, deleteDoc, doc, getDoc, updateDoc } from "firebase/firestore";
 import { getFirebaseDb, isFirebaseConfigured } from "@/config/firebase-client";
 import { API_ENDPOINTS } from "@/config/limits";
 import type {
@@ -351,6 +351,12 @@ export async function markMatchAsRecovered(
         status: "recovered",
         updatedAt: ts,
       }),
+    ]);
+    await Promise.allSettled([
+      deleteDoc(doc(db, "report_secrets", match.foundReportId)),
+      deleteDoc(doc(db, "reports", match.foundReportId, "private", "verification")),
+      deleteDoc(doc(db, "reports", match.foundReportId)),
+      deleteDoc(doc(db, "reports", match.lostReportId)),
     ]);
 
     const otherUid =

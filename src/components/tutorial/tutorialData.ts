@@ -1,71 +1,72 @@
 /**
  * @module components/tutorial/tutorialData
  * Shared plain-English tutorial steps rendered by both the first-visit
- * welcome modal and `/tutorial`, keeping both guides in sync without duplication.
+ * welcome modal and `/tutorial`, explaining the unified 2+ question workflow
+ * without requiring account or role switching.
  */
 
 export const SELF_TEST_STEPS = [
   {
     step: "Step A",
-    title: "Switch to Finder (Maya) & post a found item",
-    body: "Click Finder in the top bar, open Report item → I found an item, upload a photo (the box below tells you what is in the image), add 1–3 secret questions + expected answers and pickup info, and submit.",
+    title: "Post as Demo 1 (Lost or Found)",
+    body: "Click Demo 1 in the top bar and post either a Lost item or a Found item (with 2+ secret verification questions). Every posted item appears once cleanly.",
   },
   {
     step: "Step B",
-    title: "Switch to Owner (Alex) & answer approximately",
-    body: "Click Owner in the top bar, open Browse (newest listed first), click This is mine on Maya's post, and give an approximate answer—exact word-for-word spelling is not required.",
+    title: "Switch to Demo 2 & click I found this or This is mine",
+    body: "Tap Demo 2 in the top bar, open Browse (newest listed first): on a Lost post click I found this to submit found details + 2+ encrypted questions right in that popup (no duplicate listing!), or on a Found post click This is mine.",
   },
   {
     step: "Step C",
-    title: "Switch back to Finder (Maya) & confirm manually",
-    body: "Click Switch to Demo Finder (Maya) (or Finder in the top bar), review Alex's answers + AI score, and click Confirm owner & share pickup info. The website never auto-approves on its own.",
+    title: "Check alert as Demo 1, answer, confirm & recover",
+    body: "Switch back to Demo 1 to check your Bell notification, answer the 2+ questions approximately, then confirm ownership (no automatic approval) and click Mark returned to auto-delete the listing.",
   },
 ] as const;
 
 export const FINDER_REAL_STEPS = [
   {
     step: "1",
-    title: "Post what you found",
-    body: "Open Report item → I found an item and upload a photo. A box directly underneath the picture shows what the image contains (object, brand, and colors).",
+    title: "Found an un-listed item OR spotted a Lost post",
+    body: "Either post directly in Report item → I found an item, or click I found this right on someone's Lost post in Browse so no duplicate card is added.",
   },
   {
     step: "2",
-    title: "Write secret questions only the owner knows",
-    body: "Add 1 to 3 private security questions and expected answers (e.g. \"What sticker is inside?\" → \"Blue star\"). Expected answers stay encrypted and hidden from the public.",
+    title: "Add 2 or more secret questions",
+    body: "Enter at least 2 private security questions and expected answers (up to 5). Expected answers stay AES-256-GCM encrypted and hidden.",
   },
   {
     step: "3",
-    title: "Add private pickup instructions",
-    body: "Write where the genuine owner can meet or collect the item. Nobody sees these details until you approve them.",
+    title: "Owner is notified automatically",
+    body: "When replying I found this on a Lost report, the owner who reported it lost receives an immediate alert linking straight to your verification questions.",
   },
   {
     step: "4",
-    title: "Check answers & confirm manually",
-    body: "When an owner claims it and answers, open Dashboard → Matches, read their approximate answer + AI score, and click Confirm owner & share pickup info (no auto-approval).",
+    title: "Review approximate answers & confirm",
+    body: "Inspect the owner's answers + AI score and click Confirm owner & share pickup info (no automatic approval).",
   },
 ] as const;
 
 export const OWNER_REAL_STEPS = [
   {
     step: "1",
-    title: "Browse found items (or log a lost report)",
-    body: "Open Browse—the newest listings always appear at the top with exact listing times. You can also post on Report item → I lost an item so AI watches for matches.",
+    title: "Register what you lost (listed once)",
+    body: "Post your lost item once in Report item → I lost an item or Detective Chat, or browse Found posts (newest first).",
   },
   {
     step: "2",
-    title: "Click \"This is mine\"",
-    body: "When you spot your item on Browse, click This is mine and enter a short note about where and roughly when you lost it.",
+    title: "Wait for alert or click \"This is mine\"",
+    body: "When someone taps I found this on your Lost item, your Alerts bell notifies you—or click This is mine on any Found post.",
   },
   {
     step: "3",
-    title: "Give an approximate answer",
-    body: "Answer the finder's security questions on the match page. Exact wording is not needed—close descriptions, colors, synonyms, and minor typos are understood.",
+    title: "Answer the 2+ questions approximately",
+    body: "Reply to each question in your own words. Exact spelling is not needed—close descriptions, colors, and minor typos are understood.",
   },
   {
     step: "4",
-    title: "Wait for finder confirmation & collect safely",
-    body: "Once the human finder reviews and clicks Confirm, your Pickup Pass unlocks with handover details. After pickup, click Mark returned.",
+    title: "Unlock pickup & clear automatically",
+    body: "Once confirmed, pickup details unlock. After handover, click Mark returned to clear the listing automatically.",
   },
 ] as const;
 
-export const TUTORIAL_STORAGE_KEY = "ofi_welcome_tutorial_seen_v1";
+export const TUTORIAL_STORAGE_KEY = "ofi_welcome_tutorial_seen_v3";

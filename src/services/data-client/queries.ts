@@ -9,6 +9,7 @@
 import {
   Timestamp,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -21,7 +22,10 @@ import {
 import { getFirebaseDb, isFirebaseConfigured } from "@/config/firebase-client";
 import { API_ENDPOINTS, PAGINATION } from "@/config/limits";
 import type { ItemReport, MatchRecord, NotificationItem } from "@/types";
-import { compareReportsByLatestListing } from "@/utils/validation";
+import {
+  compareReportsByLatestListing,
+  isDirectResponseReport,
+} from "@/utils/validation";
 import {
   type CallerSession,
   buildAuthHeaders,
@@ -63,6 +67,7 @@ export async function listPublicReportsPage(
     const docs = snap.docs.slice(0, pageSize);
     const reports = docs
       .map((d) => normalizeReport(d.id, d.data()))
+      .filter((r) => r.status !== "recovered" && !isDirectResponseReport(r))
       .sort(compareReportsByLatestListing);
     const nextCursor =
       hasMore && reports.length > 0
@@ -84,7 +89,10 @@ export async function listPublicReportsPage(
     nextCursor?: string | null;
   };
   return {
-    reports: (data.reports || []).slice().sort(compareReportsByLatestListing),
+    reports: (data.reports || [])
+      .filter((r) => r.status !== "recovered" && !isDirectResponseReport(r))
+      .slice()
+      .sort(compareReportsByLatestListing),
     hasMore: Boolean(data.hasMore),
     nextCursor: data.nextCursor || null,
   };
@@ -124,8 +132,23 @@ export async function getUserDashboardData(session: CallerSession): Promise<{
     );
 
     const reportMap = new Map<string, ItemReport>();
+    const staleRecoveredIds: string[] = [];
     for (const d of myReportsSnap.docs) {
-      reportMap.set(d.id, normalizeReport(d.id, d.data()));
+      const rep = normalizeReport(d.id, d.data());
+      if (rep.status === "recovered") {
+        staleRecoveredIds.push(rep.id);
+      } else {
+        reportMap.set(d.id, rep);
+      }
+    }
+    if (staleRecoveredIds.length > 0) {
+      void Promise.allSettled(
+        staleRecoveredIds.flatMap((id) => [
+          deleteDoc(doc(db, "report_secrets", id)),
+          deleteDoc(doc(db, "reports", id, "private", "verification")),
+          deleteDoc(doc(db, "reports", id)),
+        ])
+      );
     }
 
     const referencedIds = new Set<string>();

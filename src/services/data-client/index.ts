@@ -26,8 +26,10 @@ export {
 
 export {
   type CreateReportInput,
+  attachReportPhoto,
   claimFoundReportDirectly,
   createReportAndRunMatching,
+  respondFoundToLostReport,
   runMatchScanForReport,
 } from "./reports";
 

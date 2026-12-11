@@ -2,8 +2,8 @@
 
 /**
  * @module app/dashboard/page
- * User dashboard displaying role status (including explicit Demo Owner/Finder context),
- * KPI counters, interactive matches, user posts with rescan support, and activity alerts.
+ * User dashboard displaying unified activity overview, KPI counters,
+ * interactive matches, user posts with rescan support, and activity alerts.
  */
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -22,15 +22,16 @@ import {
   runMatchScanForReport,
 } from "@/services/data-client";
 import type { ItemReport, MatchRecord, NotificationItem } from "@/types";
-import { compareReportsByLatestListing } from "@/utils/validation";
+import {
+  compareReportsByLatestListing,
+  isDirectResponseReport,
+} from "@/utils/validation";
 
 type DashTab = "matches" | "reports" | "notifications";
 
 function formatGreetingName(user: ActiveUser): string {
   if (user.isDemo) {
-    return user.demoPersona === "finder"
-      ? "Maya (Finder mode)"
-      : "Alex (Owner mode)";
+    return user.demoPersona === "finder" ? "Demo User 1" : "Demo User 2";
   }
   return user.displayName.split(" ")[0] || user.displayName;
 }
@@ -41,9 +42,6 @@ function DashboardContent() {
   const {
     user,
     loading: authLoading,
-    demoWorkspaceEnabled,
-    switchingPersona,
-    enterDemoPersona,
     getCallerSession,
     setUnreadNotificationsCount,
   } = useAuth();
@@ -109,7 +107,7 @@ function DashboardContent() {
   const myReports = useMemo(
     () =>
       reports
-        .filter((r) => r.ownerId === user?.uid)
+        .filter((r) => r.ownerId === user?.uid && !isDirectResponseReport(r))
         .sort(compareReportsByLatestListing),
     [reports, user?.uid]
   );
@@ -230,29 +228,8 @@ function DashboardContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {demoWorkspaceEnabled && user.isDemo && (
-            <button
-              type="button"
-              disabled={switchingPersona !== null}
-              onClick={() =>
-                void enterDemoPersona(
-                  user.demoPersona === "finder" ? "seeker" : "finder"
-                )
-              }
-              className="ofi-btn-secondary bg-[var(--ofi-oat-low)] text-xs"
-            >
-              {switchingPersona !== null && (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              )}
-              <span>
-                {user.demoPersona === "finder"
-                  ? "Switch to Owner (Alex)"
-                  : "Switch to Finder (Maya)"}
-              </span>
-            </button>
-          )}
           <Link href="/report/found" className="ofi-btn-secondary px-4">
-            Report found item
+            List found item
           </Link>
           <Link href="/report/lost" className="ofi-btn-primary px-4">
             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -373,7 +350,13 @@ function DashboardContent() {
                         match={match}
                         lostReport={reportById.get(match.lostReportId)}
                         foundReport={reportById.get(match.foundReportId)}
-                        isFinder={match.foundOwnerId === user.uid}
+                        isFinder={
+                          match.foundOwnerId === user.uid &&
+                          !(
+                            match.lostOwnerId === user.uid &&
+                            match.status !== "verification_submitted"
+                          )
+                        }
                       />
                     </li>
                   ))}

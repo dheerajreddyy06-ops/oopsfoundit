@@ -319,19 +319,20 @@ export default function AuthPage() {
             <div className="space-y-2.5">
               <div className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-[var(--ofi-secondary-ink)]">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Judge demo workspace</span>
+                <span>Instant demo workspace</span>
               </div>
               <h2
                 id="demo-workspace-heading"
                 className="font-serif text-2xl font-medium text-[var(--ofi-ink)]"
               >
-                Test the full two-party recovery loop instantly
+                Test with Demo User 1 &amp; Demo User 2
               </h2>
               <p className="text-sm text-[var(--ofi-stone)] leading-relaxed">
-                Switch cleanly between <strong>Demo Finder (Maya)</strong>{" "}
-                (found items &amp; questions) and{" "}
-                <strong>Demo Owner (Alex)</strong> (lost items &amp; claiming)
-                without passwords. You can also switch from the top navigation bar.
+                No passwords and no rigid roles—both Demo User 1 and Demo User 2
+                can report lost or found items, click <strong>I found this</strong>{" "}
+                directly on any lost post, answer 2+ security questions, and verify
+                alerts cleanly. Switch between <strong>Demo 1</strong> and{" "}
+                <strong>Demo 2</strong> anytime in the top bar.
               </p>
             </div>
 
@@ -340,19 +341,19 @@ export default function AuthPage() {
                 type="button"
                 disabled={isActionBusy}
                 onClick={() => void handleDemo("finder")}
-                className="w-full rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] p-4 text-left hover:bg-[var(--ofi-bg)] transition-colors cursor-pointer disabled:cursor-wait"
+                className="w-full rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] p-4 text-left hover:bg-[var(--ofi-bg)] transition-colors cursor-pointer disabled:cursor-wait space-y-1"
               >
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="font-serif text-lg font-medium text-[var(--ofi-ink)]">
-                    Enter as Demo Finder (Maya)
+                    Enter as Demo User 1
                   </span>
                   <span className="rounded-full bg-[var(--ofi-primary-container)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ofi-primary-ink)]">
-                    Finder · Found items
+                    Primary tester
                   </span>
                 </div>
-                <p className="text-xs text-[var(--ofi-stone)] mt-1">
-                  Post an item you found, write secret questions, check the owner&apos;s
-                  approximate answers, and approve handover.
+                <p className="text-xs text-[var(--ofi-stone)]">
+                  Report a lost or found item, receive alerts when someone replies{" "}
+                  <strong>I found this</strong>, and review verification matches.
                 </p>
               </button>
 
@@ -360,19 +361,20 @@ export default function AuthPage() {
                 type="button"
                 disabled={isActionBusy}
                 onClick={() => void handleDemo("seeker")}
-                className="w-full rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] p-4 text-left hover:bg-[var(--ofi-primary-container)]/40 transition-colors cursor-pointer disabled:cursor-wait"
+                className="w-full rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] p-4 text-left hover:bg-[var(--ofi-primary-container)]/40 transition-colors cursor-pointer disabled:cursor-wait space-y-1"
               >
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="font-serif text-lg font-medium text-[var(--ofi-ink)]">
-                    Enter as Demo Owner (Alex)
+                    Enter as Demo User 2
                   </span>
                   <span className="rounded-full bg-[var(--ofi-secondary-container)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ofi-secondary-ink)]">
-                    Owner · Lost items
+                    Second tester
                   </span>
                 </div>
-                <p className="text-xs text-[var(--ofi-stone)] mt-1">
-                  Report a lost item or click &ldquo;This is mine&rdquo; on a found post,
-                  give approximate answers, and unlock pickup info once confirmed.
+                <p className="text-xs text-[var(--ofi-stone)]">
+                  Reply <strong>I found this</strong> on User 1&apos;s lost post
+                  with 2+ questions (without duplicating the listing), or test
+                  claiming any found post.
                 </p>
               </button>
             </div>

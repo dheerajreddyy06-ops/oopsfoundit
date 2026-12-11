@@ -16,6 +16,7 @@ import {
 } from "@/config/matching";
 import {
   buildAnswerEvaluationPrompt,
+  buildDetectiveChatPrompt,
   buildImageAnalysisPrompt,
   buildMatchEvaluationPrompt,
   buildQuestionGenerationPrompt,
@@ -420,10 +421,16 @@ export async function generateVerificationQuestions(
       (candidate) => Array.isArray(candidate.questions) && candidate.questions.length > 0
     );
 
+    const aiQuestions = (parsed.questions || [])
+      .map((q) => String(q).trim())
+      .filter(Boolean)
+      .slice(0, clues.length);
+    const completedQuestions = clues.map(
+      (_, idx) => aiQuestions[idx] || safeTemplateQuestions[idx]
+    );
+
     return {
-      questions: (parsed.questions || [])
-        .map((q) => String(q).trim())
-        .slice(0, clues.length),
+      questions: completedQuestions,
       mode: "gemini-ai",
     };
   } catch {
@@ -476,5 +483,180 @@ export async function evaluateVerificationAnswers(
     };
   } catch {
     return evaluateAnswersFallback(clues, answers);
+  }
+}
+
+export interface DetectiveChatTurnInput {
+  message: string;
+  history?: Array<{ role: "user" | "assistant"; text: string }>;
+  imageSummary?: string;
+  recentCatalog?: Array<{
+    id: string;
+    type: string;
+    title: string;
+    category: string;
+    locationArea: string;
+  }>;
+}
+
+export interface DetectiveChatTurnResult {
+  intent: "lost" | "found" | "recover" | "search" | "question";
+  reply: string;
+  extracted: {
+    title: string;
+    category: ItemReport["category"];
+    description: string;
+    locationArea: string;
+    colors: string[];
+    missingFields: string[];
+    suggestedQuestion: string;
+  };
+  searchKeywords: string;
+  matchedIds: string[];
+  mode: MatchingMode;
+}
+
+function buildDetectiveChatFallback(
+  input: DetectiveChatTurnInput
+): DetectiveChatTurnResult {
+  const lower = input.message.toLowerCase();
+  const intent: DetectiveChatTurnResult["intent"] =
+    /\b(recover|claim|this is mine|get back|retrieve|verify ownership)\b/i.test(lower)
+      ? "recover"
+      : /\b(found|picked up|turned in)\b/i.test(lower)
+        ? "found"
+        : /\b(lost|missing|misplaced|left my|dropped|forgot)\b/i.test(lower)
+          ? "lost"
+          : /\b(how|what|why|tutorial|work|auto|approve|question|rule)\b/i.test(lower)
+            ? "question"
+            : "search";
+
+  if (intent === "question") {
+    return {
+      intent,
+      reply:
+        "Here is how it works: anyone can list an item with 2 or more secret questions, and anyone who lost it can click Recover in chat (or This is mine on Browse) and give approximate answers—no exact spelling required and no role switching needed. Only the poster confirms pickup (never auto-approved). Tell me what you lost or found, or attach a photo!",
+      extracted: {
+        title: "",
+        category: "Other",
+        description: "",
+        locationArea: "",
+        colors: [],
+        missingFields: [],
+        suggestedQuestion: "",
+      },
+      searchKeywords: "",
+      matchedIds: [],
+      mode: "deterministic-fallback",
+    };
+  }
+
+  const missingFields: string[] = [];
+  if (!input.imageSummary) missingFields.push("photo (optional)");
+  if (lower.trim().split(/\s+/).length < 4) missingFields.push("location and time");
+
+  const suggestedQuestion =
+    intent === "found"
+      ? "What unique mark, sticker, or inside detail identifies this item?"
+      : "";
+
+  const reply =
+    intent === "recover"
+      ? "Pick the matching Found item below and click Claim & Verify in chat — I will ask you the finder's secret security questions right here (approximate answers are accepted)."
+      : input.imageSummary
+        ? `I checked your photo (${input.imageSummary}) and listed any matching community items below. You can publish your ${intent === "found" ? "Found" : "Lost"} report directly right here.`
+        : intent === "found"
+          ? "Got it — you can register this Found item directly below. Please enter 2 or more secret verification questions and expected answers so the owner can prove it is theirs."
+          : "I searched recent community listings using your description below. You can publish this Lost report right here so everyone can see it immediately, or claim any matching Found item.";
+
+  return {
+    intent,
+    reply,
+    extracted: {
+      title: input.message.slice(0, 80).trim(),
+      category: "Other",
+      description: input.message.trim(),
+      locationArea: "",
+      colors: [],
+      missingFields,
+      suggestedQuestion,
+    },
+    searchKeywords: input.message.trim(),
+    matchedIds: [],
+    mode: "deterministic-fallback",
+  };
+}
+
+export async function runDetectiveChatTurn(
+  input: DetectiveChatTurnInput
+): Promise<DetectiveChatTurnResult> {
+  const ai = getGeminiClient();
+  if (!ai) return buildDetectiveChatFallback(input);
+
+  try {
+    const prompt = buildDetectiveChatPrompt({
+      message: input.message,
+      history: input.history || [],
+      imageSummary: input.imageSummary,
+      recentCatalog: input.recentCatalog || [],
+    });
+    const { parsed } = await generateJsonWithFailover<Partial<DetectiveChatTurnResult>>(
+      ai,
+      [{ role: "user", parts: [{ text: prompt }] }],
+      (candidate) => typeof candidate.reply === "string" && candidate.reply.trim().length > 0
+    );
+
+    const intent =
+      parsed.intent === "lost" ||
+      parsed.intent === "found" ||
+      parsed.intent === "recover" ||
+      parsed.intent === "search" ||
+      parsed.intent === "question"
+        ? parsed.intent
+        : "search";
+
+    const ex = parsed.extracted;
+    return {
+      intent,
+      reply: (parsed.reply || "").trim(),
+      extracted: {
+        title: typeof ex?.title === "string" ? ex.title.slice(0, 120) : "",
+        category:
+          ex?.category &&
+          [
+            "Electronics",
+            "Wallets & Bags",
+            "Keys",
+            "Documents & IDs",
+            "Jewelry & Accessories",
+            "Clothing",
+            "Other",
+          ].includes(ex.category)
+            ? ex.category
+            : "Other",
+        description:
+          typeof ex?.description === "string" ? ex.description.slice(0, 500) : "",
+        locationArea:
+          typeof ex?.locationArea === "string" ? ex.locationArea.slice(0, 120) : "",
+        colors: Array.isArray(ex?.colors) ? ex.colors.slice(0, 5).map(String) : [],
+        missingFields: Array.isArray(ex?.missingFields)
+          ? ex.missingFields.slice(0, 5).map(String)
+          : [],
+        suggestedQuestion:
+          typeof ex?.suggestedQuestion === "string"
+            ? ex.suggestedQuestion.slice(0, 180)
+            : "",
+      },
+      searchKeywords:
+        typeof parsed.searchKeywords === "string"
+          ? parsed.searchKeywords.slice(0, 160)
+          : input.message.slice(0, 160),
+      matchedIds: Array.isArray(parsed.matchedIds)
+        ? parsed.matchedIds.slice(0, 3).map(String)
+        : [],
+      mode: "gemini-ai",
+    };
+  } catch {
+    return buildDetectiveChatFallback(input);
   }
 }

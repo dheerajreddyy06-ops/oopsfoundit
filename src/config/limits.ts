@@ -48,7 +48,7 @@ export const FIELD_LIMITS = {
   summary: 1000,
   clueHint: 180,
   clueDetail: 240,
-  maxClues: 3,
+  maxClues: 5,
   handoff: 1000,
   minPasswordLength: 6,
   displayName: 100,
@@ -83,6 +83,7 @@ export const RATE_LIMITS = {
   verifyEvaluate: { max: envInt("RATE_LIMIT_EVALUATE", 15), windowMs: 60_000 },
   sandbox: { max: envInt("RATE_LIMIT_SANDBOX", 60), windowMs: 60_000 },
   demoAuth: { max: envInt("RATE_LIMIT_DEMO_AUTH", 20), windowMs: 60_000 },
+  chat: { max: envInt("RATE_LIMIT_CHAT", 20), windowMs: 60_000 },
 } as const;
 
 export const PAGINATION = {
@@ -159,5 +160,6 @@ export const API_ENDPOINTS = {
   verifyEvaluate: "/api/verify/evaluate",
   sandbox: "/api/sandbox",
   demoAuth: "/api/demo-auth",
+  chat: "/api/chat",
   localMediaPrefix: "/api/local-media/",
 } as const;

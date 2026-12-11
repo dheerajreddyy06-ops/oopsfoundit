@@ -55,12 +55,27 @@ export function sanitizeClues(rawClues: unknown): PrivateClue[] {
     .slice(0, FIELD_LIMITS.maxClues);
 }
 
-export function generateCaseNumber(type: "lost" | "found"): string {
-  const prefix = type === "lost" ? "LST" : "FND";
+export function generateCaseNumber(
+  type: "lost" | "found",
+  prefixOverride?: "CLM" | "RSP"
+): string {
+  const prefix = prefixOverride || (type === "lost" ? "LST" : "FND");
   const rand = Math.floor(
     MEDIA_POLICY.caseNumberMin + Math.random() * MEDIA_POLICY.caseNumberSpan
   );
   return `${prefix}-${rand}`;
+}
+
+/**
+ * Returns true for internal direct-claim ("CLM-*") or direct-found-response ("RSP-*")
+ * link records that should appear in Matches/verification rather than duplicating
+ * an item in public Lost & Found catalog listings.
+ */
+export function isDirectResponseReport(report: {
+  caseNumber?: string | null;
+}): boolean {
+  const code = (report.caseNumber || "").trim().toUpperCase();
+  return code.startsWith("CLM-") || code.startsWith("RSP-");
 }
 
 /**

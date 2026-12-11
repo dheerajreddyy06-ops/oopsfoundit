@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Newsreader, Plus_Jakarta_Sans, Source_Code_Pro } from "next/font/google";
 import { AuthProvider } from "@/components/layout/AuthProvider";
 import { Navbar } from "@/components/layout/Navbar";
 import { ThemeProvider } from "@/components/layout/ThemeProvider";
 import { WelcomeTutorialModal } from "@/components/layout/WelcomeTutorialModal";
+import { WordmarkFooter } from "@/components/ui/wordmark-footer";
 import { THEME_STORAGE_KEY } from "@/utils/theme";
 import "./globals.css";
 
@@ -63,41 +63,42 @@ export default function RootLayout({
             <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
               {children}
             </main>
-            <footer className="bg-[var(--ofi-bg)] border-t border-[var(--ofi-border)] py-6 mt-12">
-              <div className="w-full px-4 sm:px-6 lg:px-10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[var(--ofi-stone)]">
-                <span>Oops! Found It · Thoughtful AI-assisted item recovery</span>
-                <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-4">
-                  <Link
-                    href="/explore"
-                    className="hover:text-[var(--ofi-ink)] transition-colors"
-                  >
-                    Explore
-                  </Link>
-                  <Link
-                    href="/report/lost"
-                    className="hover:text-[var(--ofi-ink)] transition-colors"
-                  >
-                    Report item
-                  </Link>
-                  <Link
-                    href="/dashboard"
-                    className="hover:text-[var(--ofi-ink)] transition-colors"
-                  >
-                    Dashboard
-                  </Link>
-                  <Link
-                    href="/tutorial"
-                    className="hover:text-[var(--ofi-ink)] transition-colors"
-                  >
-                    Tutorial
-                  </Link>
-                  <span className="hidden sm:inline text-[var(--ofi-border)]" aria-hidden="true">|</span>
-                  <span className="font-mono text-[var(--ofi-stone)]">
-                    AI advisory only · Human verification required
-                  </span>
-                </nav>
-              </div>
-            </footer>
+            <WordmarkFooter
+              name="Oops! Found It"
+              legalName="Oops! Found It"
+              year={2026}
+              description="AI-assisted lost and found connecting owners and finders privately with human-confirmed verification."
+              status="AI advisory active · Human verification required"
+              navLabel="Footer navigation"
+              className="mt-12 border-t border-[var(--ofi-border)]"
+              columns={[
+                {
+                  title: "Platform",
+                  links: [
+                    { label: "Browse items", href: "/explore" },
+                    { label: "Report lost item", href: "/report/lost" },
+                    { label: "Report found item", href: "/report/found" },
+                  ],
+                },
+                {
+                  title: "Workspace",
+                  links: [
+                    { label: "Dashboard", href: "/dashboard" },
+                    { label: "Sign in / Demo", href: "/auth" },
+                    { label: "Tutorial", href: "/tutorial" },
+                  ],
+                },
+                {
+                  title: "Safety",
+                  links: [
+                    { label: "Quick walkthrough", href: "/tutorial#demo-guide-heading" },
+                    { label: "Approximate answers", href: "/tutorial#rules-heading" },
+                    { label: "Manual approval gate", href: "/tutorial#real-guide-heading" },
+                  ],
+                },
+              ]}
+              credit={{ label: "How it works →", href: "/tutorial" }}
+            />
           </AuthProvider>
         </ThemeProvider>
       </body>

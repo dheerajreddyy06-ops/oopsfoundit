@@ -5,18 +5,24 @@
  * Full-width searchable community ledger with debounced keyword search, type/category/status
  * filters, cursor pagination, and accessible direct ClaimModal initiation.
  */
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2, Search, ShieldCheck, X } from "lucide-react";
+import { CheckCircle2, LayoutGrid, Loader2, Search, ShieldCheck, Table2, X } from "lucide-react";
 import { useAuth } from "@/components/layout/AuthProvider";
 import { CaseCard } from "@/components/report/CaseCard";
 import { ClaimModal } from "@/components/report/ClaimModal";
+import {
+  FoundResponseModal,
+  type FoundResponsePayload,
+} from "@/components/report/FoundResponseModal";
+import { RecentReportsTable } from "@/components/report/RecentReportsTable";
 import { PAGINATION } from "@/config/limits";
 import { ITEM_CATEGORIES } from "@/config/matching";
 import {
   claimFoundReportDirectly,
   listPublicReportsPage,
+  respondFoundToLostReport,
 } from "@/services/data-client";
 import type { ItemReport, ReportStatus, ReportType } from "@/types";
 import { compareReportsByLatestListing } from "@/utils/validation";
@@ -24,7 +30,13 @@ import { compareReportsByLatestListing } from "@/utils/validation";
 function ExploreContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, getCallerSession, refreshNotifications } = useAuth();
+  const {
+    user,
+    demoWorkspaceEnabled,
+    enterDemoPersona,
+    getCallerSession,
+    refreshNotifications,
+  } = useAuth();
 
   const [reports, setReports] = useState<ItemReport[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -33,17 +45,38 @@ function ExploreContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [queryText, setQueryText] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [typeFilter, setTypeFilter] = useState<"all" | ReportType>("all");
+  const initialQuery = searchParams.get("q") || "";
+  const rawType = searchParams.get("type");
+  const initialType: "all" | ReportType =
+    rawType === "lost" || rawType === "found" ? rawType : "all";
+  const [queryText, setQueryText] = useState(initialQuery);
+  const [debouncedQuery, setDebouncedQuery] = useState(initialQuery.trim().toLowerCase());
+  const [typeFilter, setTypeFilter] = useState<"all" | ReportType>(initialType);
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
   const [statusFilter, setStatusFilter] = useState<"all" | ReportStatus>("all");
+  const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
 
   const [claimTarget, setClaimTarget] = useState<ItemReport | null>(null);
   const [claimArea, setClaimArea] = useState("");
   const [claimDesc, setClaimDesc] = useState("");
   const [claiming, setClaiming] = useState(false);
   const [claimError, setClaimError] = useState<string | null>(null);
+  const pendingClaimSubmitRef = useRef<{
+    target: ItemReport;
+    area: string;
+    desc: string;
+  } | null>(null);
+
+  const [foundTarget, setFoundTarget] = useState<ItemReport | null>(null);
+  const [foundSubmitting, setFoundSubmitting] = useState(false);
+  const [foundError, setFoundError] = useState<string | null>(null);
+  const pendingFoundSubmitRef = useRef<{
+    target: ItemReport;
+    payload: FoundResponsePayload;
+  } | null>(null);
+
+  const handleCloseClaimModal = useCallback(() => setClaimTarget(null), []);
+  const handleCloseFoundModal = useCallback(() => setFoundTarget(null), []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -76,28 +109,30 @@ function ExploreContent() {
 
   useEffect(() => {
     const claimId = searchParams.get("claim");
-    if (!claimId || loading || reports.length === 0) return;
+    const foundId = searchParams.get("found");
+    if ((!claimId && !foundId) || loading || reports.length === 0) return;
 
-    const target = reports.find((r) => r.id === claimId);
-    if (!target) return;
+    const targetId = claimId || foundId;
+    const target = reports.find((r) => r.id === targetId);
+    if (!target || target.status === "recovered") return;
 
-    if (!user) {
+    if (!user && !demoWorkspaceEnabled) {
       router.push("/auth");
       return;
     }
 
-    if (
-      target.type === "found" &&
-      target.status !== "recovered" &&
-      target.ownerId !== user.uid
-    ) {
+    if (claimId && target.type === "found") {
       setClaimTarget(target);
       setClaimArea("");
       setClaimDesc("");
       setClaimError(null);
       router.replace("/explore", { scroll: false });
+    } else if (foundId && target.type === "lost") {
+      setFoundTarget(target);
+      setFoundError(null);
+      router.replace("/explore", { scroll: false });
     }
-  }, [loading, reports, router, searchParams, user]);
+  }, [demoWorkspaceEnabled, loading, reports, router, searchParams, user]);
 
   async function handleLoadMore() {
     if (!nextCursor || loadingMore) return;
@@ -144,7 +179,7 @@ function ExploreContent() {
   }, [categoryFilter, debouncedQuery, reports, statusFilter, typeFilter]);
 
   function openClaimModal(report: ItemReport) {
-    if (!user) {
+    if (!user && !demoWorkspaceEnabled) {
       router.push("/auth");
       return;
     }
@@ -154,22 +189,17 @@ function ExploreContent() {
     setClaimError(null);
   }
 
-  async function handleClaimSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!claimTarget) return;
+  async function executeClaim(target: ItemReport, area: string, desc: string) {
     const session = getCallerSession();
-    if (!session) {
-      router.push("/auth");
-      return;
-    }
+    if (!session) return;
 
     setClaiming(true);
     setClaimError(null);
     try {
-      const { match } = await claimFoundReportDirectly(session, claimTarget, {
-        locationArea: claimArea,
+      const { match } = await claimFoundReportDirectly(session, target, {
+        locationArea: area,
         locationLandmark: "",
-        description: claimDesc,
+        description: desc,
       });
       await refreshNotifications();
       setClaimTarget(null);
@@ -183,23 +213,122 @@ function ExploreContent() {
     }
   }
 
+  useEffect(() => {
+    if (!pendingClaimSubmitRef.current || !user) return;
+    const pending = pendingClaimSubmitRef.current;
+    pendingClaimSubmitRef.current = null;
+    void executeClaim(pending.target, pending.area, pending.desc);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
+  async function handleClaimSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!claimTarget) return;
+    const session = getCallerSession();
+    if (!session) {
+      if (!demoWorkspaceEnabled) {
+        router.push("/auth");
+        return;
+      }
+      pendingClaimSubmitRef.current = {
+        target: claimTarget,
+        area: claimArea,
+        desc: claimDesc,
+      };
+      setClaiming(true);
+      setClaimError(null);
+      try {
+        await enterDemoPersona("seeker");
+      } catch (err) {
+        pendingClaimSubmitRef.current = null;
+        setClaiming(false);
+        setClaimError(
+          err instanceof Error ? err.message : "Could not start demo session."
+        );
+      }
+      return;
+    }
+
+    await executeClaim(claimTarget, claimArea, claimDesc);
+  }
+
+  function openFoundModal(report: ItemReport) {
+    if (!user && !demoWorkspaceEnabled) {
+      router.push("/auth");
+      return;
+    }
+    setFoundTarget(report);
+    setFoundError(null);
+  }
+
+  async function executeFoundResponse(
+    target: ItemReport,
+    payload: FoundResponsePayload
+  ) {
+    const session = getCallerSession();
+    if (!session) return;
+
+    setFoundSubmitting(true);
+    setFoundError(null);
+    try {
+      const { match } = await respondFoundToLostReport(session, target, payload);
+      setReports((prev) =>
+        prev.map((r) => (r.id === target.id ? { ...r, status: "matched" } : r))
+      );
+      await refreshNotifications();
+      setFoundTarget(null);
+      router.push(`/matches/${match.id}`);
+    } catch (err) {
+      setFoundError(
+        err instanceof Error ? err.message : "Could not submit found details."
+      );
+    } finally {
+      setFoundSubmitting(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!pendingFoundSubmitRef.current || !user) return;
+    const pending = pendingFoundSubmitRef.current;
+    pendingFoundSubmitRef.current = null;
+    void executeFoundResponse(pending.target, pending.payload);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
+  async function handleFoundSubmit(payload: FoundResponsePayload) {
+    if (!foundTarget) return;
+    const session = getCallerSession();
+    if (!session) {
+      if (!demoWorkspaceEnabled) {
+        router.push("/auth");
+        return;
+      }
+      pendingFoundSubmitRef.current = { target: foundTarget, payload };
+      setFoundSubmitting(true);
+      setFoundError(null);
+      try {
+        const defaultResponder =
+          foundTarget.ownerId === "demo-finder-account" ? "seeker" : "finder";
+        await enterDemoPersona(defaultResponder);
+      } catch (err) {
+        pendingFoundSubmitRef.current = null;
+        setFoundSubmitting(false);
+        setFoundError(
+          err instanceof Error ? err.message : "Could not start demo session."
+        );
+      }
+      return;
+    }
+
+    await executeFoundResponse(foundTarget, payload);
+  }
+
   function renderCardAction(report: ItemReport) {
     if (report.status === "recovered") {
       return (
         <div className="min-h-[44px] flex items-center justify-center rounded-[6px] bg-[var(--ofi-success-container)] px-3 text-xs font-medium text-[var(--ofi-success-ink)]">
           Returned to owner
         </div>
-      );
-    }
-
-    if (user && report.ownerId === user.uid) {
-      return (
-        <Link
-          href="/dashboard"
-          className="w-full ofi-btn-secondary bg-[var(--ofi-oat-low)] text-xs"
-        >
-          Your post · Open dashboard
-        </Link>
       );
     }
 
@@ -217,9 +346,14 @@ function ExploreContent() {
     }
 
     return (
-      <Link href="/report/found" className="w-full ofi-btn-secondary text-xs">
-        I found something similar
-      </Link>
+      <button
+        type="button"
+        onClick={() => openFoundModal(report)}
+        className="w-full ofi-btn-secondary text-xs"
+      >
+        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>I found this</span>
+      </button>
     );
   }
 
@@ -234,8 +368,8 @@ function ExploreContent() {
             Browse lost &amp; found items
           </h1>
           <p className="text-sm text-[var(--ofi-stone)]">
-            Spot your item? Select <strong>This is mine</strong> to answer a
-            private verification question.
+            Spot your item? Select <strong>This is mine</strong> to answer the
+            verification questions and recover it.
           </p>
         </div>
 
@@ -350,12 +484,46 @@ function ExploreContent() {
             ))}
           </div>
           {!loading && (
-            <p
-              aria-live="polite"
-              className="text-xs text-[var(--ofi-stone)] tabular-nums"
-            >
-              Showing {filtered.length} {filtered.length === 1 ? "item" : "items"}
-            </p>
+            <div className="flex items-center gap-3 flex-wrap">
+              <div
+                role="group"
+                aria-label="Browse items layout"
+                className="inline-flex rounded-[6px] border border-[var(--ofi-border)] bg-[var(--ofi-oat-low)] p-1"
+              >
+                <button
+                  type="button"
+                  aria-pressed={viewMode === "cards"}
+                  onClick={() => setViewMode("cards")}
+                  className={`inline-flex items-center gap-1 min-h-[30px] px-2.5 rounded-[4px] text-xs font-medium transition-colors cursor-pointer ${
+                    viewMode === "cards"
+                      ? "bg-[var(--ofi-surface)] text-[var(--ofi-ink)] border border-[var(--ofi-border)]"
+                      : "text-[var(--ofi-stone)] hover:text-[var(--ofi-ink)]"
+                  }`}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Cards</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={viewMode === "table"}
+                  onClick={() => setViewMode("table")}
+                  className={`inline-flex items-center gap-1 min-h-[30px] px-2.5 rounded-[4px] text-xs font-medium transition-colors cursor-pointer ${
+                    viewMode === "table"
+                      ? "bg-[var(--ofi-surface)] text-[var(--ofi-ink)] border border-[var(--ofi-border)]"
+                      : "text-[var(--ofi-stone)] hover:text-[var(--ofi-ink)]"
+                  }`}
+                >
+                  <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Table</span>
+                </button>
+              </div>
+              <p
+                aria-live="polite"
+                className="text-xs text-[var(--ofi-stone)] tabular-nums"
+              >
+                Showing {filtered.length} {filtered.length === 1 ? "item" : "items"}
+              </p>
+            </div>
           )}
         </div>
       </search>
@@ -403,16 +571,27 @@ function ExploreContent() {
           <h2 id="explore-results-heading" className="sr-only">
             Reported items list
           </h2>
-          <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 list-none m-0 p-0">
-            {filtered.map((report) => (
-              <li key={report.id} className="min-w-0">
-                <CaseCard
-                  report={report}
-                  actionSlot={renderCardAction(report)}
-                />
-              </li>
-            ))}
-          </ul>
+          {viewMode === "table" ? (
+            <RecentReportsTable
+              reports={filtered}
+              renderAction={(report) => (
+                <div className="inline-flex items-center justify-end">
+                  {renderCardAction(report)}
+                </div>
+              )}
+            />
+          ) : (
+            <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 list-none m-0 p-0">
+              {filtered.map((report) => (
+                <li key={report.id} className="min-w-0">
+                  <CaseCard
+                    report={report}
+                    actionSlot={renderCardAction(report)}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
 
           {hasMore && (
             <div className="flex justify-center">
@@ -442,8 +621,18 @@ function ExploreContent() {
           claimError={claimError}
           onClaimAreaChange={setClaimArea}
           onClaimDescChange={setClaimDesc}
-          onClose={() => setClaimTarget(null)}
+          onClose={handleCloseClaimModal}
           onSubmit={handleClaimSubmit}
+        />
+      )}
+
+      {foundTarget && (
+        <FoundResponseModal
+          target={foundTarget}
+          submitting={foundSubmitting}
+          error={foundError}
+          onClose={handleCloseFoundModal}
+          onSubmit={handleFoundSubmit}
         />
       )}
     </div>

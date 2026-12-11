@@ -3,7 +3,7 @@
 /**
  * @module components/Navbar
  * Persistent navigation header with active route state, accessible alerts link,
- * one-click Owner/Finder demo role switcher, and Light/Dark theme toggle.
+ * instant one-click Demo access, and Light/Dark theme toggle.
  */
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -21,6 +21,26 @@ import { useAuth } from "@/components/layout/AuthProvider";
 import { BrandLogo } from "@/components/layout/BrandLogo";
 import { useTheme } from "@/components/layout/ThemeProvider";
 import type { DemoPersona } from "@/config/demo";
+
+const DEMO_USERS: ReadonlyArray<{
+  persona: DemoPersona;
+  shortLabel: string;
+  fullLabel: string;
+  hint: string;
+}> = [
+  {
+    persona: "finder",
+    shortLabel: "Demo 1",
+    fullLabel: "Demo User 1",
+    hint: "Demo 1 — switch to Demo User 1 to post items or check owner alerts",
+  },
+  {
+    persona: "seeker",
+    shortLabel: "Demo 2",
+    fullLabel: "Demo User 2",
+    hint: "Demo 2 — switch to Demo User 2 to test reporting Found or claiming as a second person",
+  },
+];
 
 const NAV_ITEMS = [
   { href: "/", label: "Overview", match: (p: string) => p === "/" },
@@ -70,7 +90,7 @@ export function Navbar() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mobileOpen]);
 
-  async function handleQuickSwitch(persona: DemoPersona) {
+  async function handleDemoUserSelect(persona: DemoPersona) {
     try {
       await enterDemoPersona(persona);
     } catch {
@@ -78,7 +98,13 @@ export function Navbar() {
     }
   }
 
-  const showRoleSwitcher = demoWorkspaceEnabled && (!user || user.isDemo);
+  const showDemoSwitcher = demoWorkspaceEnabled;
+  const demoDisplayLabel =
+    user?.isDemo && user.demoPersona === "seeker"
+      ? "Demo User 2"
+      : user?.isDemo
+        ? "Demo User 1"
+        : user?.displayName;
   const isDark = mounted && theme === "dark";
   const themeLabel = isDark ? "Switch to light mode" : "Switch to dark mode";
 
@@ -148,40 +174,27 @@ export function Navbar() {
             </Link>
           )}
 
-          {showRoleSwitcher && (
+          {showDemoSwitcher && (
             <div
               role="group"
-              aria-label="Demo account switcher: Owner (lost) or Finder (found)"
+              aria-label="Test user account switcher: Demo User 1 or Demo User 2"
               className="inline-flex items-center rounded-[6px] border border-[var(--ofi-border)] bg-[var(--ofi-oat-low)] p-1 text-xs"
             >
-              {(
-                [
-                  {
-                    id: "seeker",
-                    label: "Owner",
-                    hint: "Switch to Demo Owner account (Alex) — for reporting or claiming lost items",
-                  },
-                  {
-                    id: "finder",
-                    label: "Finder",
-                    hint: "Switch to Demo Finder account (Maya) — for posting found items and approving owners",
-                  },
-                ] as const
-              ).map((roleOption) => {
+              {DEMO_USERS.map((item) => {
                 const isActive = Boolean(
-                  user?.isDemo && user.demoPersona === roleOption.id
+                  user?.isDemo && user.demoPersona === item.persona
                 );
-                const isSwitchingThis = switchingPersona === roleOption.id;
+                const isSwitchingThis = switchingPersona === item.persona;
                 return (
                   <button
-                    key={roleOption.id}
+                    key={item.persona}
                     type="button"
                     disabled={switchingPersona !== null}
                     aria-pressed={isActive}
-                    aria-label={roleOption.hint}
-                    title={roleOption.hint}
-                    onClick={() => void handleQuickSwitch(roleOption.id)}
-                    className={`min-h-[34px] px-3 rounded-[4px] font-medium inline-flex items-center gap-1.5 transition-none cursor-pointer disabled:cursor-wait ${
+                    aria-label={item.hint}
+                    title={item.hint}
+                    onClick={() => void handleDemoUserSelect(item.persona)}
+                    className={`min-h-[34px] px-3 rounded-[4px] font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-wait ${
                       isActive
                         ? "bg-[var(--ofi-primary)] text-white"
                         : "text-[var(--ofi-stone)] hover:text-[var(--ofi-ink)]"
@@ -190,7 +203,7 @@ export function Navbar() {
                     {isSwitchingThis && (
                       <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
                     )}
-                    <span>{roleOption.label}</span>
+                    <span>{item.shortLabel}</span>
                   </button>
                 );
               })}
@@ -204,7 +217,7 @@ export function Navbar() {
                   className="h-3.5 w-3.5 text-[var(--ofi-success)] shrink-0"
                   aria-hidden="true"
                 />
-                <span className="max-w-[150px] truncate">{user.displayName}</span>
+                <span className="max-w-[150px] truncate">{demoDisplayLabel}</span>
               </span>
               <button
                 type="button"
@@ -270,17 +283,17 @@ export function Navbar() {
         </div>
       </div>
 
-      {/* Visible Role-Switch Error Banner */}
+      {/* Visible Demo Sign-In Error Banner */}
       {switchError && (
         <div
           role="alert"
           className="w-full px-4 sm:px-6 lg:px-10 py-2 bg-[var(--ofi-error-container)] border-t border-[var(--ofi-border)] text-xs text-[var(--ofi-error-ink)] flex items-center justify-between gap-2"
         >
-          <span>Role switch failed: {switchError}</span>
+          <span>Demo sign-in failed: {switchError}</span>
           <button
             type="button"
             onClick={clearSwitchError}
-            aria-label="Dismiss role switch error"
+            aria-label="Dismiss sign-in error"
             className="underline font-medium cursor-pointer"
           >
             Dismiss
@@ -315,51 +328,43 @@ export function Navbar() {
             })}
           </nav>
 
-          {showRoleSwitcher && (
+          {showDemoSwitcher && (
             <div className="pt-2 border-t border-[var(--ofi-border)] flex flex-wrap items-center gap-2">
               <span className="text-xs text-[var(--ofi-stone)] w-full">
-                Switch demo account:
+                Test user account:
               </span>
-              <button
-                type="button"
-                disabled={switchingPersona !== null}
-                aria-pressed={Boolean(user?.isDemo && user.demoPersona === "seeker")}
-                onClick={() => {
-                  void handleQuickSwitch("seeker");
-                  setMobileOpen(false);
-                }}
-                className={`flex-1 min-h-[44px] rounded-[6px] border border-[var(--ofi-border)] px-3 text-xs font-medium transition-none disabled:cursor-wait ${
-                  user?.isDemo && user.demoPersona === "seeker"
-                    ? "bg-[var(--ofi-primary)] text-white"
-                    : "bg-[var(--ofi-oat-low)] text-[var(--ofi-ink)]"
-                }`}
-              >
-                Owner (Alex)
-              </button>
-              <button
-                type="button"
-                disabled={switchingPersona !== null}
-                aria-pressed={Boolean(user?.isDemo && user.demoPersona === "finder")}
-                onClick={() => {
-                  void handleQuickSwitch("finder");
-                  setMobileOpen(false);
-                }}
-                className={`flex-1 min-h-[44px] rounded-[6px] border border-[var(--ofi-border)] px-3 text-xs font-medium transition-none disabled:cursor-wait ${
-                  user?.isDemo && user.demoPersona === "finder"
-                    ? "bg-[var(--ofi-primary)] text-white"
-                    : "bg-[var(--ofi-oat-low)] text-[var(--ofi-ink)]"
-                }`}
-              >
-                Finder (Maya)
-              </button>
+              {DEMO_USERS.map((item) => {
+                const isActive = Boolean(
+                  user?.isDemo && user.demoPersona === item.persona
+                );
+                return (
+                  <button
+                    key={item.persona}
+                    type="button"
+                    disabled={switchingPersona !== null}
+                    aria-pressed={isActive}
+                    onClick={() => {
+                      void handleDemoUserSelect(item.persona);
+                      setMobileOpen(false);
+                    }}
+                    className={`flex-1 min-h-[44px] rounded-[6px] border border-[var(--ofi-border)] px-3 text-xs font-medium disabled:cursor-wait ${
+                      isActive
+                        ? "bg-[var(--ofi-primary)] text-white"
+                        : "bg-[var(--ofi-oat-low)] text-[var(--ofi-ink)]"
+                    }`}
+                  >
+                    {item.fullLabel}
+                  </button>
+                );
+              })}
             </div>
           )}
 
-          <div className="pt-2 border-t border-[var(--ofi-border)] flex items-center justify-between min-h-[44px]">
+          <div className="pt-2 border-t border-[var(--ofi-border)] flex flex-wrap items-center justify-between gap-2 min-h-[44px]">
             {user ? (
               <>
                 <span className="text-xs font-medium text-[var(--ofi-ink)] truncate">
-                  {user.displayName}
+                  {demoDisplayLabel}
                 </span>
                 <button
                   type="button"
@@ -376,9 +381,9 @@ export function Navbar() {
               <Link
                 href="/auth"
                 onClick={() => setMobileOpen(false)}
-                className="w-full ofi-btn-primary"
+                className="w-full ofi-btn-primary text-xs"
               >
-                Sign in or try demo
+                Sign in
               </Link>
             )}
           </div>

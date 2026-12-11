@@ -118,3 +118,53 @@ Return ONLY valid JSON:
   "summary": 1-2 sentence objective advisory assessment for the finder explaining which points aligned or missed
 }`;
 }
+
+export function buildDetectiveChatPrompt(input: {
+  message: string;
+  history: Array<{ role: "user" | "assistant"; text: string }>;
+  imageSummary?: string;
+  recentCatalog: Array<{
+    id: string;
+    type: string;
+    title: string;
+    category: string;
+    locationArea: string;
+  }>;
+}): string {
+  const recentHistory = input.history
+    .slice(-6)
+    .map((h) => `${h.role.toUpperCase()}: ${h.text}`)
+    .join("\n");
+
+  return `You are the "Oops! Found It" Lost & Found Detective chatbot. Help users in one place—whether they lost an item, found an item, uploaded a photo, or have questions about how verification works.
+
+STRICT PLATFORM RULES:
+1. Plain, warm, concise English (2-4 sentences).
+2. Never fabricate item specs, locations, dates, or owner identities. If important details are missing (such as where, approximate time, or unique clue), list them in missingFields and ask kindly.
+3. Exact wording is NOT required for ownership answers—approximate recall is accepted by the finder.
+4. No automatic approval exists: only the human finder can confirm ownership and unlock pickup details.
+
+CONVERSATION SO FAR:
+${recentHistory || "(New conversation)"}
+
+CURRENT USER MESSAGE: ${input.message}
+${input.imageSummary ? `ATTACHED IMAGE ANALYSIS SUMMARY: ${input.imageSummary}` : ""}
+RECENT PUBLIC LISTINGS (for reference): ${JSON.stringify(input.recentCatalog.slice(0, 12))}
+
+Return ONLY valid JSON:
+{
+  "intent": "lost" | "found" | "recover" | "search" | "question",
+  "reply": "helpful plain-English response addressing the user; if reporting a found item, invite them to provide one private verification question and secret answer",
+  "extracted": {
+    "title": "short item title or empty string",
+    "category": "Electronics" | "Wallets & Bags" | "Keys" | "Documents & IDs" | "Jewelry & Accessories" | "Clothing" | "Other",
+    "description": "concise description from stated facts or empty string",
+    "locationArea": "location area if stated or empty string",
+    "colors": ["array of stated colors"],
+    "missingFields": ["list of useful missing info like approximate time, location, or distinguishing clue"],
+    "suggestedQuestion": "for found intent, one helpful security question prompt the finder can ask the true owner, else empty string"
+  },
+  "searchKeywords": "space-separated search keywords",
+  "matchedIds": ["up to 3 matching report IDs from RECENT PUBLIC LISTINGS if strongly relevant"]
+}`;
+}

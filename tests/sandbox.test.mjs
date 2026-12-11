@@ -257,7 +257,53 @@ test("Sandbox lifecycle: registration, sign-in, report privacy, matching, verifi
   });
   assert.equal(lostRes.status, 200);
 
+  // Direct response link reports ("RSP-*" / "CLM-*") must never appear in public catalog listings
+  await handleSandboxPostAction({
+    body: {
+      action: "createReport",
+      report: {
+        id: "found-rsp-1",
+        caseNumber: "RSP-9001",
+        type: "found",
+        ownerId: finderCaller.uid,
+        ownerName: "Maya F.",
+        title: "Seiko Wristwatch",
+        category: "Jewelry & Accessories",
+        description: "Direct found response without duplicate public entry",
+        imageUrl: null,
+        extractedAttributes: {
+          colors: ["Silver"],
+          material: "Steel",
+          brandOrModel: "Seiko",
+          distinguishingMarks: [],
+          summary: "Silver Seiko wristwatch",
+          extractionMode: "manual",
+        },
+        eventDate: "2026-12-10T10:15:00.000Z",
+        locationArea: "North Cafe",
+        locationLandmark: "",
+        status: "active",
+        createdAt: "2026-12-10T10:15:00.000Z",
+        updatedAt: "2026-12-10T10:15:00.000Z",
+      },
+    },
+    caller: finderCaller,
+    requestId: "r-7b",
+    startedAt: Date.now(),
+  });
+
   // Public GET must strip sealedClues and enforce owner isolation on ?privateForReportId
+  const fullPublicBeforeRecover = await handleSandboxGet({
+    caller: ownerCaller,
+    privateForReportId: null,
+    rawLimit: null,
+    cursor: null,
+  });
+  assert.equal(
+    fullPublicBeforeRecover.body.reports.some((r) => r.id === "found-rsp-1"),
+    false
+  );
+
   const publicList = await handleSandboxGet({
     caller: ownerCaller,
     privateForReportId: null,
@@ -357,38 +403,7 @@ test("Sandbox lifecycle: registration, sign-in, report privacy, matching, verifi
   });
   assert.equal(claimantApprove.status, 403);
 
-  const finderApprove = await handleSandboxPatchAction({
-    body: {
-      action: "finderDecision",
-      matchId: "match-1",
-      decision: "approve",
-      note: "Exact match",
-    },
-    caller: finderCaller,
-  });
-  assert.equal(finderApprove.status, 200);
-  assert.equal(finderApprove.body.match.status, "verified");
-  assert.equal(
-    finderApprove.body.match.unlockedHandoffInstructions,
-    "Security desk locker 4"
-  );
-
-  const recovered = await handleSandboxPatchAction({
-    body: { action: "markRecovered", matchId: "match-1" },
-    caller: ownerCaller,
-  });
-  assert.equal(recovered.status, 200);
-  assert.equal(recovered.body.match.status, "recovered");
-
-  const bundle = await handleSandboxPatchAction({
-    body: { action: "getMatchBundle", matchId: "match-1" },
-    caller: ownerCaller,
-  });
-  assert.equal(bundle.status, 200);
-  assert.equal(bundle.body.lostReport.status, "recovered");
-  assert.equal(bundle.body.foundReport.status, "recovered");
-
-  // 6. Notifications, getReportForMatching, reject decision, and pagination cursor
+  // 6. Notifications, getReportForMatching, reject decision, and pagination cursor before recovery cleanup
   assert.equal(
     (
       await handleSandboxPostAction({
@@ -521,4 +536,50 @@ test("Sandbox lifecycle: registration, sign-in, report privacy, matching, verifi
   assert.equal(page2.status, 200);
   assert.equal(page2.body.reports.length, 1);
   assert.equal(page2.body.hasMore, false);
+
+  // 7. Finder manual approval -> markRecovered -> automatic deletion of both reports
+  const finderApprove = await handleSandboxPatchAction({
+    body: {
+      action: "finderDecision",
+      matchId: "match-1",
+      decision: "approve",
+      note: "Exact match",
+    },
+    caller: finderCaller,
+  });
+  assert.equal(finderApprove.status, 200);
+  assert.equal(finderApprove.body.match.status, "verified");
+  assert.equal(
+    finderApprove.body.match.unlockedHandoffInstructions,
+    "Security desk locker 4"
+  );
+
+  const recovered = await handleSandboxPatchAction({
+    body: { action: "markRecovered", matchId: "match-1" },
+    caller: ownerCaller,
+  });
+  assert.equal(recovered.status, 200);
+  assert.equal(recovered.body.match.status, "recovered");
+
+  const bundle = await handleSandboxPatchAction({
+    body: { action: "getMatchBundle", matchId: "match-1" },
+    caller: ownerCaller,
+  });
+  assert.equal(bundle.status, 200);
+  assert.equal(bundle.body.lostReport, null);
+  assert.equal(bundle.body.foundReport, null);
+
+  const afterRecoverGet = await handleSandboxGet({
+    caller: null,
+    privateForReportId: null,
+    rawLimit: null,
+    cursor: null,
+  });
+  assert.equal(afterRecoverGet.status, 200);
+  assert.equal(
+    afterRecoverGet.body.reports.some(
+      (r) => r.id === "lost-1" || r.id === "found-1"
+    ),
+    false
+  );
 });

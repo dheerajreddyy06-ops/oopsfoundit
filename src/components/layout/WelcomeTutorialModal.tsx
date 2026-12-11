@@ -109,10 +109,11 @@ export function WelcomeTutorialModal() {
               If you are trying both sides by yourself
             </h3>
             <p className="text-xs sm:text-sm text-[var(--ofi-stone)] leading-relaxed">
-              Because one account cannot claim its own post, switch between{" "}
-              <strong className="text-[var(--ofi-ink)]">Finder (Maya)</strong>{" "}
-              and <strong className="text-[var(--ofi-ink)]">Owner (Alex)</strong>{" "}
-              in the top bar:
+              Use <strong className="text-[var(--ofi-ink)]">Demo 1</strong> and{" "}
+              <strong className="text-[var(--ofi-ink)]">Demo 2</strong> in the top
+              bar to test two users—both can post Lost or Found items, click{" "}
+              <strong className="text-[var(--ofi-ink)]">I found this</strong>{" "}
+              directly on Lost posts without double listings, and receive alerts:
             </p>
           </div>
 
@@ -157,7 +158,7 @@ export function WelcomeTutorialModal() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div className="rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-bg)] p-4 space-y-2.5">
               <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--ofi-primary-ink)]">
-                Finder (Found the item)
+                Listing an item (2+ questions)
               </h4>
               <ol className="space-y-2 list-none m-0 p-0 text-xs text-[var(--ofi-stone)] leading-relaxed">
                 {FINDER_REAL_STEPS.map((s) => (
@@ -173,7 +174,7 @@ export function WelcomeTutorialModal() {
 
             <div className="rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-bg)] p-4 space-y-2.5">
               <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--ofi-secondary-ink)]">
-                Owner (Lost the item)
+                Answering &amp; recovering your item
               </h4>
               <ol className="space-y-2 list-none m-0 p-0 text-xs text-[var(--ofi-stone)] leading-relaxed">
                 {OWNER_REAL_STEPS.map((s) => (
@@ -201,11 +202,11 @@ export function WelcomeTutorialModal() {
 
           <div className="flex flex-wrap items-center gap-2.5">
             <Link
-              href="/auth"
+              href="/report/found"
               onClick={dismiss}
               className="ofi-btn-secondary text-xs px-4"
             >
-              Try Demo Finder / Owner
+              List an item with 2+ questions
             </Link>
             <button
               type="button"

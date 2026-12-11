@@ -90,12 +90,7 @@ export default function ReportLostPage() {
         if (!active) return;
         setExistingFound(
           items
-            .filter(
-              (r) =>
-                r.type === "found" &&
-                r.status !== "recovered" &&
-                r.ownerId !== user?.uid
-            )
+            .filter((r) => r.type === "found" && r.status !== "recovered")
             .sort(compareReportsByLatestListing)
             .slice(0, PAGINATION.recentPreviewCount)
         );
@@ -104,10 +99,11 @@ export default function ReportLostPage() {
     return () => {
       active = false;
     };
-  }, [user?.uid]);
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     if (mediaBusy) {
       setError("Please wait for your photograph upload and visual scan to finish.");
       return;
@@ -181,11 +177,25 @@ export default function ReportLostPage() {
           Sign in to report what you lost
         </h1>
         <p className="text-sm text-[var(--ofi-stone)]">
-          Sign in or click Demo mode so we can alert you as soon as a match is found.
+          Continue instantly with Demo mode or sign in with your account so you
+          can track matches and verify ownership.
         </p>
-        <Link href="/auth" className="ofi-btn-primary">
-          Sign in / Demo mode
-        </Link>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            disabled={switchingPersona !== null}
+            onClick={() => void enterDemoPersona("seeker")}
+            className="ofi-btn-primary"
+          >
+            {switchingPersona !== null && (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            )}
+            <span>Continue with Instant Demo</span>
+          </button>
+          <Link href="/auth" className="ofi-btn-secondary">
+            Sign in with account
+          </Link>
+        </div>
       </div>
     );
   }
@@ -295,27 +305,6 @@ export default function ReportLostPage() {
           aria-label="Lost item report form"
           className="lg:col-span-8 ofi-card p-6 lg:p-8 space-y-6"
         >
-          {user.isDemo && user.demoPersona === "finder" && (
-            <div
-              role="status"
-              className="ofi-alert-warning flex flex-wrap items-center justify-between gap-3 text-xs"
-            >
-              <span>
-                You are currently signed in as <strong>Demo Finder (Maya)</strong>.
-                To report an item you lost and test claiming later, switch to{" "}
-                <strong>Demo Owner (Alex)</strong> first.
-              </span>
-              <button
-                type="button"
-                disabled={switchingPersona !== null}
-                onClick={() => void enterDemoPersona("seeker")}
-                className="ofi-btn-secondary min-h-[34px] px-3 text-xs shrink-0"
-              >
-                Switch to Demo Owner (Alex)
-              </button>
-            </div>
-          )}
-
           {error && (
             <div role="alert" className="ofi-alert-error">
               {error}

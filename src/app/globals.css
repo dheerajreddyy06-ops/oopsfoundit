@@ -65,6 +65,11 @@
   --font-serif: var(--font-newsreader), Georgia, serif;
   --font-sans: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-source-code-pro), monospace;
+  --color-background: var(--ofi-bg);
+  --color-foreground: var(--ofi-ink);
+  --color-muted-foreground: var(--ofi-stone);
+  --color-primary: var(--ofi-primary);
+  --color-border: var(--ofi-border);
 }
 
 html,
@@ -89,6 +94,7 @@ input,
 select,
 textarea,
 summary {
+  transition-property: opacity, transform;
   transition-duration: 150ms;
   transition-timing-function: ease-out;
 }

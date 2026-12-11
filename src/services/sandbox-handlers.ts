@@ -14,6 +14,7 @@ import {
 } from "@/services/local-store";
 import type {
   AdvisoryEvaluation,
+  ExtractedAttributes,
   ItemReport,
   MatchRecord,
   NotificationItem,
@@ -22,7 +23,12 @@ import type {
 } from "@/types";
 import { logApiEvent } from "@/utils/logger";
 import { hashPasswordScrypt, verifyPasswordScrypt } from "@/utils/password";
-import { compareReportsByLatestListing } from "@/utils/validation";
+import {
+  compareReportsByLatestListing,
+  isAllowedImageSourceUrl,
+  isDirectResponseReport,
+  sanitizeExtractedAttributes,
+} from "@/utils/validation";
 
 export type HandlerResult<T = Record<string, unknown>> =
   | ({ status: number; body: T } & { ok: true })
@@ -56,8 +62,12 @@ export interface SandboxPatchBody {
     | "finderDecision"
     | "markRecovered"
     | "markNotificationsRead"
-    | "getMatchBundle";
+    | "getMatchBundle"
+    | "updateReportImage";
   matchId?: string;
+  reportId?: string;
+  imageUrl?: string;
+  extractedAttributes?: ExtractedAttributes;
   questions?: string[];
   answers?: string[];
   advisoryEvaluation?: AdvisoryEvaluation;
@@ -102,8 +112,9 @@ export async function handleSandboxGet(params: {
       ? Math.min(parsedLimit, PAGINATION.maxSandboxListLimit)
       : 0;
 
-  // Explicitly strip sealedClues from public listing payloads
+  // Explicitly strip sealedClues and hide recovered or internal direct-response links
   const sortedReports = Object.values(db.reports)
+    .filter((r) => r.status !== "recovered" && !isDirectResponseReport(r))
     .map((r) => ({ ...r, sealedClues: undefined }))
     .sort(compareReportsByLatestListing);
 
@@ -338,7 +349,7 @@ export async function handleSandboxPostAction(params: {
     const report = db.reports[body.reportId];
     if (!report) return errResult("Report not found", 404);
     const candidateReports = Object.values(db.reports).filter(
-      (r) => r.id !== report.id && r.status !== "recovered"
+      (r) => r.id !== report.id && r.status !== "recovered" && !isDirectResponseReport(r)
     );
     return okResult({ sourceReport: report, candidateReports });
   }
@@ -359,6 +370,23 @@ function mutatePatchMatch(
       if (notif && notif.userId === caller.uid) notif.read = true;
     }
     return { ok: true, data: { ok: true } };
+  }
+
+  if (body.action === "updateReportImage") {
+    const report = body.reportId ? db.reports[body.reportId] : undefined;
+    if (!report) return { error: "Report not found", status: 404 };
+    if (report.ownerId !== caller.uid) {
+      return { error: "Forbidden: only the item reporter can update its photo.", status: 403 };
+    }
+    if (!body.imageUrl || !isAllowedImageSourceUrl(body.imageUrl)) {
+      return { error: "Invalid image URL.", status: 400 };
+    }
+    report.imageUrl = body.imageUrl;
+    if (body.extractedAttributes) {
+      report.extractedAttributes = sanitizeExtractedAttributes(body.extractedAttributes);
+    }
+    report.updatedAt = new Date().toISOString();
+    return { ok: true, data: { ok: true, report: { ...report, sealedClues: undefined } } };
   }
 
   const match = body.matchId ? db.matches[body.matchId] : undefined;
@@ -424,14 +452,10 @@ function mutatePatchMatch(
     }
     match.status = "recovered";
     match.updatedAt = now;
-    if (db.reports[match.lostReportId]) {
-      db.reports[match.lostReportId].status = "recovered";
-      db.reports[match.lostReportId].updatedAt = now;
-    }
-    if (db.reports[match.foundReportId]) {
-      db.reports[match.foundReportId].status = "recovered";
-      db.reports[match.foundReportId].updatedAt = now;
-    }
+    delete db.reports[match.lostReportId];
+    delete db.reports[match.foundReportId];
+    delete db.reportSecrets[match.foundReportId];
+    delete db.privateVerification[match.foundReportId];
     return { ok: true, data: { ok: true, match } };
   }
 

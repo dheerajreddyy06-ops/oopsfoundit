@@ -6,6 +6,7 @@ import { EXTERNAL_ENDPOINTS, PAGINATION, SECURITY_LIMITS } from "@/config/limits
 import type { VerifiedCaller } from "@/services/auth-verify";
 import { readLocalDb } from "@/services/local-store";
 import type { ItemReport, MatchRecord, ReportSecretRecord } from "@/types";
+import { isDirectResponseReport } from "@/utils/validation";
 
 export const MAX_VERIFICATION_ATTEMPTS = SECURITY_LIMITS.maxVerificationAttempts;
 
@@ -178,7 +179,10 @@ export async function fetchAuthoritativeCandidates(
         .filter((r): r is ItemReport => Boolean(r && r.type === oppositeType && r.status !== "recovered"));
     }
     return Object.values(db.reports).filter(
-      (r) => r.type === oppositeType && r.status !== "recovered"
+      (r) =>
+        r.type === oppositeType &&
+        r.status !== "recovered" &&
+        !isDirectResponseReport(r)
     );
   }
 
@@ -198,7 +202,9 @@ export async function fetchAuthoritativeCandidates(
     oppositeType,
     PAGINATION.firestoreQueryLimit
   );
-  return allOpposite.filter((r) => r.status !== "recovered");
+  return allOpposite.filter(
+    (r) => r.status !== "recovered" && !isDirectResponseReport(r)
+  );
 }
 
 export async function fetchCallerExistingMatchPairs(

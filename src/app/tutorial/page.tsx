@@ -36,12 +36,16 @@ export default function TutorialPage() {
           How to use Oops! Found It
         </h1>
         <p className="text-sm sm:text-base text-[var(--ofi-stone)] leading-relaxed max-w-2xl">
-          Think of this website as a safe middleman between a{" "}
-          <strong className="text-[var(--ofi-ink)]">Finder</strong> who picked up
-          an item and an <strong className="text-[var(--ofi-ink)]">Owner</strong>{" "}
-          who lost it. Pickup details stay private until the owner gives
-          approximate answers to the finder&apos;s security questions and the
-          finder personally confirms.
+          Anyone can list an item they found or lost with{" "}
+          <strong className="text-[var(--ofi-ink)]">
+            2 or more secret verification questions
+          </strong>
+          , and anyone who lost that item can answer those questions
+          approximately and recover it—with{" "}
+          <strong className="text-[var(--ofi-ink)]">
+            zero Owner / Finder role switching
+          </strong>
+          .
         </p>
 
         <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -76,13 +80,11 @@ export default function TutorialPage() {
             If you are trying both sides by yourself
           </h2>
           <p className="text-sm text-[var(--ofi-stone)] max-w-2xl">
-            Because you cannot claim your own post, use the{" "}
-            <strong className="text-[var(--ofi-ink)]">Owner / Finder</strong>{" "}
-            buttons in the top bar (or on{" "}
-            <Link href="/auth" className="text-[var(--ofi-primary-ink)] underline">
-              Sign in
-            </Link>
-            ) to switch between two separate demo accounts:
+            Use <strong className="text-[var(--ofi-ink)]">Demo 1</strong> and{" "}
+            <strong className="text-[var(--ofi-ink)]">Demo 2</strong> in the top
+            bar to test reporting as one user and responding as a second tester—no
+            confusing role locks, and replying <strong>I found this</strong> on a
+            Lost post asks details right there without creating duplicate entries:
           </p>
         </div>
 
@@ -101,13 +103,19 @@ export default function TutorialPage() {
           ))}
         </ol>
 
-        <div className="pt-1">
+        <div className="pt-1 flex flex-wrap gap-3">
           <Link
-            href="/auth"
+            href="/report/found"
             className="ofi-btn-primary inline-flex items-center gap-2 px-5 text-sm"
           >
-            <span>Try Demo Owner or Finder now</span>
+            <span>Post an item with 2+ questions now</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+          <Link
+            href="/explore"
+            className="ofi-btn-secondary inline-flex items-center gap-2 px-5 text-sm"
+          >
+            <span>Browse &amp; recover items</span>
           </Link>
         </div>
       </section>
@@ -132,10 +140,10 @@ export default function TutorialPage() {
           <div className="ofi-card-muted p-6 space-y-5">
             <div className="space-y-1">
               <span className="text-xs font-medium uppercase tracking-wider text-[var(--ofi-primary-ink)]">
-                For Finders
+                Step 1 · Listing
               </span>
               <h3 className="font-serif text-2xl font-medium text-[var(--ofi-ink)]">
-                If you found someone&apos;s item
+                Anyone can list an item with 2+ questions
               </h3>
             </div>
 
@@ -165,10 +173,10 @@ export default function TutorialPage() {
           <div className="ofi-card-muted p-6 space-y-5">
             <div className="space-y-1">
               <span className="text-xs font-medium uppercase tracking-wider text-[var(--ofi-secondary-ink)]">
-                For Owners
+                Step 2 · Recovery
               </span>
               <h3 className="font-serif text-2xl font-medium text-[var(--ofi-ink)]">
-                If you lost your item
+                Anyone who lost it can answer &amp; recover
               </h3>
             </div>
 

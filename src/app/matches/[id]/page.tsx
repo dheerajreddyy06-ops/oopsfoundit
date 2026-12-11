@@ -16,7 +16,6 @@ import { ClaimantVerificationCard } from "@/components/matches/ClaimantVerificat
 import { FinderReviewCard } from "@/components/matches/FinderReviewCard";
 import { RecoveryPassView } from "@/components/matches/RecoveryPassView";
 import { RecoveryStepper } from "@/components/matches/RecoveryStepper";
-import { getDemoIdentity, type DemoPersona } from "@/config/demo";
 import { SECURITY_LIMITS } from "@/config/limits";
 import {
   getMatchBundle,
@@ -25,29 +24,7 @@ import {
   submitFinderDecision,
   submitVerificationAnswers,
 } from "@/services/data-client";
-import { getKnownDemoPersonaUid } from "@/services/demo-session";
 import type { ItemReport, MatchRecord } from "@/types";
-
-function resolveDemoCounterpartyPersona(
-  targetUid: string,
-  targetOwnerName: string | undefined,
-  knownSeekerUid: string | null,
-  knownFinderUid: string | null,
-  fallbackPersona: DemoPersona
-): DemoPersona | null {
-  if (knownSeekerUid && targetUid === knownSeekerUid) return "seeker";
-  if (knownFinderUid && targetUid === knownFinderUid) return "finder";
-  if (/^Demo\s*A\b/i.test(targetOwnerName || "") || /demo\.seeker/i.test(targetOwnerName || "")) {
-    return "seeker";
-  }
-  if (/^Demo\s*M\b/i.test(targetOwnerName || "") || /demo\.finder/i.test(targetOwnerName || "")) {
-    return "finder";
-  }
-  if (/^Demo\b/i.test(targetOwnerName || "")) {
-    return fallbackPersona;
-  }
-  return null;
-}
 
 export default function MatchDetailPage() {
   const params = useParams<{ id: string }>();
@@ -55,11 +32,8 @@ export default function MatchDetailPage() {
   const {
     user,
     loading: authLoading,
-    isFirebaseMode,
-    switchingPersona,
     getCallerSession,
     refreshNotifications,
-    enterDemoPersona,
   } = useAuth();
 
   const [match, setMatch] = useState<MatchRecord | null>(null);
@@ -118,7 +92,7 @@ export default function MatchDetailPage() {
       setPermissionDenied(isPermErr);
       setError(
         isPermErr
-          ? "Your current account is not the Owner or Finder on this match. Only the account that posted the lost item and the account that posted the found item can open this workspace. Switch back to the original account or use your personal login if you created a report while signed in."
+          ? "Your current account is not listed on this match. Sign in with the account that posted or claimed this item to open this workspace."
           : rawMsg || "Failed to load match."
       );
     } finally {
@@ -150,12 +124,16 @@ export default function MatchDetailPage() {
             } that helps confirm it is yours.`,
           ];
 
-  async function handleSubmitAnswers(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmitAnswers(
+    e?: React.FormEvent,
+    explicitAnswers?: string[]
+  ) {
+    e?.preventDefault();
     const session = getCallerSession();
     if (!session || !match || !foundReport) return;
 
-    if (!answers.some((a) => a.trim())) {
+    const candidateAnswers = explicitAnswers || answers;
+    if (!candidateAnswers.some((a) => a.trim())) {
       setError("Please share at least one detail you remember before submitting.");
       return;
     }
@@ -179,7 +157,7 @@ export default function MatchDetailPage() {
           : activeQuestions;
 
       const normalizedAnswers = questionsForSubmit.map(
-        (_, idx) => answers[idx]?.trim() || "(Cannot recall this detail)"
+        (_, idx) => candidateAnswers[idx]?.trim() || "(Cannot recall this detail)"
       );
 
       const updated = await submitVerificationAnswers(
@@ -271,7 +249,6 @@ export default function MatchDetailPage() {
   }
 
   if (!match) {
-    const alternatePersona = user.demoPersona === "finder" ? "seeker" : "finder";
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-5">
         <h1 className="font-serif text-2xl sm:text-3xl font-medium text-[var(--ofi-ink)]">
@@ -283,23 +260,6 @@ export default function MatchDetailPage() {
           </div>
         )}
         <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-          {user.isDemo && permissionDenied && (
-            <button
-              type="button"
-              disabled={switchingPersona !== null}
-              onClick={() => void enterDemoPersona(alternatePersona)}
-              className="ofi-btn-primary text-xs px-4"
-            >
-              {switchingPersona !== null && (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              )}
-              <span>
-                {alternatePersona === "seeker"
-                  ? "Switch back to Owner (Alex)"
-                  : "Switch to Finder (Maya)"}
-              </span>
-            </button>
-          )}
           <Link href="/auth" className="ofi-btn-secondary text-xs px-4">
             Sign in with another account
           </Link>
@@ -319,7 +279,7 @@ export default function MatchDetailPage() {
   const isFinder = user.uid === match.foundOwnerId;
   const activeRole: "finder" | "claimant" | "none" =
     isFinder && isClaimant
-      ? user.demoPersona === "finder"
+      ? match.status === "verification_submitted"
         ? "finder"
         : "claimant"
       : isFinder
@@ -327,41 +287,6 @@ export default function MatchDetailPage() {
         : isClaimant
           ? "claimant"
           : "none";
-
-  const knownFinderUid = getKnownDemoPersonaUid("finder", isFirebaseMode);
-  const knownSeekerUid = getKnownDemoPersonaUid("seeker", isFirebaseMode);
-
-  const foundCounterpartyPersona = user.isDemo
-    ? resolveDemoCounterpartyPersona(
-        match.foundOwnerId,
-        foundReport?.ownerName,
-        knownSeekerUid,
-        knownFinderUid,
-        "finder"
-      )
-    : null;
-  const lostCounterpartyPersona = user.isDemo
-    ? resolveDemoCounterpartyPersona(
-        match.lostOwnerId,
-        lostReport?.ownerName,
-        knownSeekerUid,
-        knownFinderUid,
-        "seeker"
-      )
-    : null;
-
-  const canSwitchToFinder = Boolean(
-    user.isDemo && foundCounterpartyPersona && match.foundOwnerId !== user.uid
-  );
-  const canSwitchToOwner = Boolean(
-    user.isDemo && lostCounterpartyPersona && match.lostOwnerId !== user.uid
-  );
-  const finderTargetLabel = foundCounterpartyPersona
-    ? getDemoIdentity(foundCounterpartyPersona).displayName
-    : undefined;
-  const ownerTargetLabel = lostCounterpartyPersona
-    ? getDemoIdentity(lostCounterpartyPersona).displayName
-    : undefined;
 
   const attemptsUsed = Number(match.verificationAttempts || 0);
   const attemptsRemaining = Math.max(
@@ -375,23 +300,11 @@ export default function MatchDetailPage() {
     <div className="w-full px-4 sm:px-6 lg:px-10 py-8 lg:py-10 space-y-8">
       <RecoveryStepper
         match={match}
-        isFinder={activeRole === "finder"}
-        isClaimant={activeRole === "claimant"}
-        isDemoUser={user.isDemo}
-        canSwitchCounterparty={
-          activeRole === "finder" ? canSwitchToOwner : canSwitchToFinder
-        }
-        counterpartyPersona={
-          activeRole === "finder" ? lostCounterpartyPersona : foundCounterpartyPersona
-        }
-        counterpartyAccountLabel={
-          activeRole === "finder" ? ownerTargetLabel : finderTargetLabel
-        }
+        isFinder={isFinder}
+        isClaimant={isClaimant}
         counterpartyOwnerName={
           activeRole === "finder" ? lostReport?.ownerName : foundReport?.ownerName
         }
-        switchingPersona={switchingPersona}
-        onSwitchPersona={enterDemoPersona}
       />
 
       {error && (
@@ -475,40 +388,22 @@ export default function MatchDetailPage() {
                 attemptsUsed={attemptsUsed}
                 attemptsRemaining={attemptsRemaining}
                 busyAction={busyAction}
-                isDemoUser={user.isDemo}
-                canSwitchToFinder={canSwitchToFinder}
-                finderAccountLabel={finderTargetLabel}
                 finderOwnerName={foundReport?.ownerName}
-                switchingPersona={switchingPersona}
                 onAnswerChange={(idx, val) => {
                   const next = [...answers];
                   next[idx] = val;
                   setAnswers(next);
                 }}
                 onSubmit={handleSubmitAnswers}
-                onSwitchToFinder={() =>
-                  foundCounterpartyPersona
-                    ? enterDemoPersona(foundCounterpartyPersona)
-                    : Promise.resolve()
-                }
               />
             ) : activeRole === "finder" ? (
               <FinderReviewCard
                 match={match}
                 decisionNote={decisionNote}
                 busyAction={busyAction}
-                isDemoUser={user.isDemo}
-                canSwitchToOwner={canSwitchToOwner}
-                ownerAccountLabel={ownerTargetLabel}
                 ownerDisplayName={lostReport?.ownerName}
-                switchingPersona={switchingPersona}
                 onDecisionNoteChange={setDecisionNote}
                 onDecision={handleFinderDecision}
-                onSwitchToOwner={() =>
-                  lostCounterpartyPersona
-                    ? enterDemoPersona(lostCounterpartyPersona)
-                    : Promise.resolve()
-                }
               />
             ) : null}
           </section>

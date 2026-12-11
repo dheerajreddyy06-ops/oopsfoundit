@@ -55,6 +55,7 @@ export default function ReportFoundPage() {
 
   const [clues, setClues] = useState<PrivateClue[]>([
     { promptHint: "", expectedDetail: "" },
+    { promptHint: "", expectedDetail: "" },
   ]);
   const [handoffInstructions, setHandoffInstructions] = useState("");
   const [mediaBusy, setMediaBusy] = useState(false);
@@ -79,7 +80,10 @@ export default function ReportFoundPage() {
 
   function handleClearDraft() {
     clearDraft(() => {
-      setClues([{ promptHint: "", expectedDetail: "" }]);
+      setClues([
+        { promptHint: "", expectedDetail: "" },
+        { promptHint: "", expectedDetail: "" },
+      ]);
       setHandoffInstructions("");
       setError(null);
     });
@@ -95,12 +99,13 @@ export default function ReportFoundPage() {
   }
 
   function removeClue(idx: number) {
-    if (clues.length <= 1) return;
+    if (clues.length <= 2) return;
     setClues(clues.filter((_, i) => i !== idx));
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     if (mediaBusy) {
       setError("Please wait for your photograph upload and visual scan to finish.");
       return;
@@ -120,9 +125,9 @@ export default function ReportFoundPage() {
     const validClues = clues.filter(
       (c) => c.promptHint.trim() && c.expectedDetail.trim()
     );
-    if (validClues.length === 0) {
+    if (validClues.length < 2) {
       setError(
-        "Add at least 1 private ownership question + answer so only the real owner can claim it."
+        "Add at least 2 private ownership questions and answers (you can add more above) so the true owner can recover the item."
       );
       return;
     }
@@ -183,14 +188,28 @@ export default function ReportFoundPage() {
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
         <h1 className="font-serif text-3xl font-medium text-[var(--ofi-ink)]">
-          Sign in to post a found item
+          Sign in to list an item with questions
         </h1>
         <p className="text-sm text-[var(--ofi-stone)]">
-          Sign in or click Demo mode so your private verification question and pickup details stay encrypted.
+          Continue instantly with Demo mode or sign in with your account so anyone
+          who lost this item can answer your 2+ verification questions and recover it.
         </p>
-        <Link href="/auth" className="ofi-btn-primary">
-          Sign in / Demo mode
-        </Link>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            disabled={switchingPersona !== null}
+            onClick={() => void enterDemoPersona("finder")}
+            className="ofi-btn-primary"
+          >
+            {switchingPersona !== null && (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            )}
+            <span>Continue with Instant Demo</span>
+          </button>
+          <Link href="/auth" className="ofi-btn-secondary">
+            Sign in with account
+          </Link>
+        </div>
       </div>
     );
   }
@@ -218,11 +237,11 @@ export default function ReportFoundPage() {
               )}
             </div>
             <h1 className="font-serif text-[30px] lg:text-[38px] font-medium tracking-tight text-[var(--ofi-ink)] leading-[1.15]">
-              Log an item you found.
+              List an item with 2+ questions.
             </h1>
             <p className="text-sm text-[var(--ofi-stone)] leading-relaxed">
-              Share basic visible details and add one private question so only
-              the genuine owner can claim it.
+              Share basic visible details and add two or more private questions
+              so anyone who lost the item can verify ownership and recover it.
             </p>
           </div>
 
@@ -258,27 +277,6 @@ export default function ReportFoundPage() {
           aria-label="Found item report form"
           className="lg:col-span-8 ofi-card p-6 lg:p-8 space-y-6"
         >
-          {user.isDemo && user.demoPersona === "seeker" && (
-            <div
-              role="status"
-              className="ofi-alert-warning flex flex-wrap items-center justify-between gap-3 text-xs"
-            >
-              <span>
-                You are currently signed in as <strong>Demo Owner (Alex)</strong>.
-                To post a found item that the owner can claim separately, switch
-                to <strong>Demo Finder (Maya)</strong> first.
-              </span>
-              <button
-                type="button"
-                disabled={switchingPersona !== null}
-                onClick={() => void enterDemoPersona("finder")}
-                className="ofi-btn-secondary min-h-[34px] px-3 text-xs shrink-0"
-              >
-                Switch to Demo Finder (Maya)
-              </button>
-            </div>
-          )}
-
           {error && (
             <div role="alert" className="ofi-alert-error">
               {error}
@@ -326,7 +324,7 @@ export default function ReportFoundPage() {
                     <span>Encrypted until you approve ownership</span>
                   </div>
                   <legend className="font-serif text-xl font-medium text-[var(--ofi-ink)] mt-0.5">
-                    Private ownership check
+                    Private verification questions (2 or more)
                   </legend>
                 </div>
 
@@ -337,7 +335,7 @@ export default function ReportFoundPage() {
                     className="ofi-btn-secondary min-h-[36px] px-3 text-xs"
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Add question</span>
+                    <span>Add another question</span>
                   </button>
                 )}
               </div>
@@ -351,11 +349,11 @@ export default function ReportFoundPage() {
                     <legend className="sr-only">
                       Verification clue {idx + 1}
                     </legend>
-                    {clues.length > 1 && (
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium text-[var(--ofi-stone)]">
-                          Question #{idx + 1}
-                        </span>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-[var(--ofi-stone)]">
+                        Question #{idx + 1} *
+                      </span>
+                      {clues.length > 2 && (
                         <button
                           type="button"
                           onClick={() => removeClue(idx)}
@@ -364,8 +362,8 @@ export default function ReportFoundPage() {
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Remove</span>
                         </button>
-                      </div>
-                    )}
+                      )}
+                    </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>

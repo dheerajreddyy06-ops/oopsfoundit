@@ -2,13 +2,12 @@
 
 /**
  * @module components/matches/RecoveryStepper
- * Displays match navigation breadcrumb, caller role pill (with instant Demo role swap),
+ * Displays match navigation breadcrumb, unified participant context pill,
  * and the 4-stage recovery progress indicator.
  */
 import React from "react";
 import Link from "next/link";
-import { ArrowLeft, Loader2 } from "lucide-react";
-import type { DemoPersona } from "@/config/demo";
+import { ArrowLeft } from "lucide-react";
 import type { MatchRecord } from "@/types";
 
 const STEP_ORDER = [
@@ -22,26 +21,14 @@ interface RecoveryStepperProps {
   match: MatchRecord;
   isFinder: boolean;
   isClaimant: boolean;
-  isDemoUser: boolean;
-  canSwitchCounterparty: boolean;
-  counterpartyPersona: DemoPersona | null;
-  counterpartyAccountLabel?: string;
   counterpartyOwnerName?: string;
-  switchingPersona: DemoPersona | null;
-  onSwitchPersona: (persona: DemoPersona) => Promise<void>;
 }
 
 export function RecoveryStepper({
   match,
   isFinder,
   isClaimant,
-  isDemoUser,
-  canSwitchCounterparty,
-  counterpartyPersona,
-  counterpartyAccountLabel,
   counterpartyOwnerName,
-  switchingPersona,
-  onSwitchPersona,
 }: RecoveryStepperProps) {
   const currentStepIdx =
     match.status === "recovered"
@@ -52,11 +39,14 @@ export function RecoveryStepper({
           ? 1
           : 0;
 
-  const roleLabel = isFinder
-    ? "You are the finder"
-    : isClaimant
-      ? "You are the owner"
-      : "Participant view";
+  const roleLabel =
+    isFinder && isClaimant
+      ? "Poster & Claimant"
+      : isFinder
+        ? "Item poster"
+        : isClaimant
+          ? "Claimant"
+          : "Participant view";
 
   return (
     <div className="space-y-4">
@@ -73,25 +63,11 @@ export function RecoveryStepper({
           <span className="rounded-full bg-[var(--ofi-oat-low)] border border-[var(--ofi-border)] px-3 py-1 text-xs font-medium text-[var(--ofi-ink)]">
             {roleLabel}
           </span>
-          {isDemoUser && (isFinder || isClaimant) && canSwitchCounterparty && counterpartyPersona ? (
-            <button
-              type="button"
-              disabled={switchingPersona !== null}
-              onClick={() => void onSwitchPersona(counterpartyPersona)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ofi-border)] bg-[var(--ofi-surface)] px-3 py-1 text-xs font-medium text-[var(--ofi-secondary-ink)] hover:bg-[var(--ofi-oat-low)] cursor-pointer disabled:cursor-wait"
-            >
-              {switchingPersona !== null && (
-                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-              )}
-              <span>
-                Switch to {counterpartyAccountLabel || (isFinder ? "Owner" : "Finder")}
-              </span>
-            </button>
-          ) : counterpartyOwnerName ? (
+          {counterpartyOwnerName && !(isFinder && isClaimant) && (
             <span className="rounded-full bg-[var(--ofi-oat-low)] border border-[var(--ofi-border)] px-3 py-1 text-xs text-[var(--ofi-stone)]">
-              {isFinder ? "Owner" : "Finder"}: {counterpartyOwnerName}
+              {isFinder ? "Claimant" : "Posted by"}: {counterpartyOwnerName}
             </span>
-          ) : null}
+          )}
         </div>
       </header>
 

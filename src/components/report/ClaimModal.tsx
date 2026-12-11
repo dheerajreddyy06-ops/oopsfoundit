@@ -35,14 +35,19 @@ export function ClaimModal({
 }: ClaimModalProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const firstInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const claimingRef = useRef(claiming);
+  const onCloseRef = useRef(onClose);
+
+  claimingRef.current = claiming;
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null;
     firstInputRef.current?.focus();
 
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && !claiming) {
-        onClose();
+      if (e.key === "Escape" && !claimingRef.current) {
+        onCloseRef.current();
         return;
       }
       if (e.key === "Tab" && dialogRef.current) {
@@ -71,7 +76,7 @@ export function ClaimModal({
         previousFocus.focus();
       }
     };
-  }, [claiming, onClose]);
+  }, []);
 
   return (
     <div

@@ -8,74 +8,46 @@
 import React from "react";
 import Link from "next/link";
 import { CheckCircle2, Loader2, Sparkles, XCircle } from "lucide-react";
-import type { DemoPersona } from "@/config/demo";
 import type { MatchRecord } from "@/types";
 
 interface FinderReviewCardProps {
   match: MatchRecord;
   decisionNote: string;
   busyAction: string | null;
-  isDemoUser: boolean;
-  canSwitchToOwner: boolean;
-  ownerAccountLabel?: string;
   ownerDisplayName?: string;
-  switchingPersona: DemoPersona | null;
   onDecisionNoteChange: (val: string) => void;
   onDecision: (decision: "approve" | "reject") => Promise<void>;
-  onSwitchToOwner: () => Promise<void>;
 }
 
 export function FinderReviewCard({
   match,
   decisionNote,
   busyAction,
-  isDemoUser,
-  canSwitchToOwner,
-  ownerAccountLabel,
   ownerDisplayName,
-  switchingPersona,
   onDecisionNoteChange,
   onDecision,
-  onSwitchToOwner,
 }: FinderReviewCardProps) {
   if (match.status === "candidate" || match.status === "verification_requested") {
     return (
       <div className="space-y-4">
         <h2 className="font-serif text-2xl font-medium text-[var(--ofi-ink)]">
-          Waiting for the owner to answer
+          Waiting for the claimant to answer
         </h2>
         <p className="text-sm text-[var(--ofi-stone)]">
-          You&apos;ll receive an alert as soon as the claimant submits their
-          verification response.
+          You&apos;ll receive an alert as soon as the person claiming this item
+          answers your verification questions.
         </p>
-        {isDemoUser && canSwitchToOwner ? (
-          <button
-            type="button"
-            disabled={switchingPersona !== null}
-            onClick={() => void onSwitchToOwner()}
-            className="ofi-btn-primary text-xs px-4"
-          >
-            {switchingPersona === "seeker" && (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            )}
-            <span>
-              Switch to {ownerAccountLabel || "Demo Owner (Alex)"} to answer →
-            </span>
-          </button>
-        ) : (
-          <div className="rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-oat-low)] p-3.5 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-[var(--ofi-stone)]">
-              Lost report owner:{" "}
-              <strong className="text-[var(--ofi-ink)]">
-                {ownerDisplayName || "Claimant account"}
-              </strong>
-              . They can answer verification questions from their dashboard.
-            </p>
-            <Link href="/auth" className="ofi-btn-secondary text-xs px-3.5">
-              Sign in as owner account
-            </Link>
-          </div>
-        )}
+        <div className="rounded-[8px] border border-[var(--ofi-border)] bg-[var(--ofi-oat-low)] p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-[var(--ofi-stone)]">
+            Claimant on record:{" "}
+            <strong className="text-[var(--ofi-ink)]">
+              {ownerDisplayName || "Claimant"}
+            </strong>
+          </p>
+          <Link href="/dashboard" className="ofi-btn-secondary text-xs px-3.5">
+            Back to dashboard
+          </Link>
+        </div>
       </div>
     );
   }
@@ -136,7 +108,7 @@ export function FinderReviewCard({
       <div className="flex flex-wrap gap-3 pt-2 border-t border-[var(--ofi-border)]">
         <button
           type="button"
-          disabled={busyAction !== null || switchingPersona !== null}
+          disabled={busyAction !== null}
           onClick={() => void onDecision("approve")}
           className="flex-1 ofi-btn-primary px-5"
         >
@@ -149,7 +121,7 @@ export function FinderReviewCard({
         </button>
         <button
           type="button"
-          disabled={busyAction !== null || switchingPersona !== null}
+          disabled={busyAction !== null}
           onClick={() => void onDecision("reject")}
           className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-[6px] border border-[var(--ofi-error)]/40 bg-[var(--ofi-surface)] px-4 text-sm font-medium text-[var(--ofi-error-ink)] hover:bg-[var(--ofi-error-container)] cursor-pointer disabled:opacity-60"
         >

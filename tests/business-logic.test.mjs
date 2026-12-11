@@ -25,6 +25,7 @@ const {
   formatPublicOwnerName,
   generateCaseNumber,
   getLocalDateTimeInputValue,
+  isDirectResponseReport,
   normalizeCategory,
   sanitizeClues,
   sanitizeExtractedAttributes,
@@ -315,6 +316,12 @@ test("Validation helpers enforce image limits, FIELD_LIMITS, dates, case prefixe
 
   assert.match(generateCaseNumber("lost"), /^LST-\d{4}$/);
   assert.match(generateCaseNumber("found"), /^FND-\d{4}$/);
+  assert.match(generateCaseNumber("lost", "CLM"), /^CLM-\d{4}$/);
+  assert.match(generateCaseNumber("found", "RSP"), /^RSP-\d{4}$/);
+  assert.equal(isDirectResponseReport({ caseNumber: "CLM-1024" }), true);
+  assert.equal(isDirectResponseReport({ caseNumber: "RSP-5120" }), true);
+  assert.equal(isDirectResponseReport({ caseNumber: "LST-1024" }), false);
+  assert.equal(isDirectResponseReport({ caseNumber: "FND-5120" }), false);
   assert.equal(sanitizeText(null), "");
   assert.equal(sanitizeText("  abc  ", 2), "ab");
   assert.equal(formatPublicOwnerName("jordan"), "jordan");
@@ -325,9 +332,12 @@ test("Validation helpers enforce image limits, FIELD_LIMITS, dates, case prefixe
     { promptHint: "   ", expectedDetail: "ignored blank prompt" },
     { promptHint: "Q2", expectedDetail: "A2" },
     { promptHint: "Q3", expectedDetail: "A3" },
-    { promptHint: "Q4", expectedDetail: "exceeds maxClues" },
+    { promptHint: "Q4", expectedDetail: "A4" },
+    { promptHint: "Q5", expectedDetail: "A5" },
+    { promptHint: "Q6", expectedDetail: "exceeds maxClues" },
   ]);
   assert.equal(clues.length, FIELD_LIMITS.maxClues);
+  assert.ok(clues.length >= 2);
   assert.ok(clues[0].promptHint.length <= FIELD_LIMITS.clueHint);
   assert.ok(clues[0].expectedDetail.length <= FIELD_LIMITS.clueDetail);
 
