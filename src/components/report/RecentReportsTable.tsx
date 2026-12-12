@@ -2,8 +2,8 @@
 
 /**
  * @module components/report/RecentReportsTable
- * Accessible, responsive Lost & Found table displaying each item's uploaded photograph
- * in the opening column alongside category, type, location, status, and listing timestamp.
+ * Clean, scannable Lost & Found ledger showing uploaded photos first,
+ * item name & category, type badge, location, listing time, and direct action.
  */
 import React from "react";
 import Link from "next/link";
@@ -19,7 +19,7 @@ interface RecentReportsTableProps {
 
 export function RecentReportsTable({
   reports,
-  caption = "Lost and found items ledger with uploaded photos",
+  caption = "Recent lost and found items",
   renderAction,
 }: RecentReportsTableProps) {
   return (
@@ -40,9 +40,6 @@ export function RecentReportsTable({
               </th>
               <th scope="col" className="px-3 py-3">
                 Location
-              </th>
-              <th scope="col" className="px-3 py-3">
-                Status
               </th>
               <th scope="col" className="px-3 py-3">
                 Listed
@@ -88,41 +85,31 @@ export function RecentReportsTable({
                       {report.title}
                     </div>
                     <div className="text-xs text-[var(--ofi-stone)] truncate">
-                      {report.category} · {report.caseNumber}
+                      {report.category}
                     </div>
                   </td>
                   <td className="px-3 py-2.5 align-middle whitespace-nowrap">
-                    <span
-                      className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                        isLost
-                          ? "bg-[var(--ofi-error-container)] text-[var(--ofi-error-ink)]"
-                          : "bg-[var(--ofi-primary-container)] text-[var(--ofi-primary-ink)]"
-                      }`}
-                    >
-                      {isLost ? "Lost" : "Found"}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                          isLost
+                            ? "bg-[var(--ofi-error-container)] text-[var(--ofi-error-ink)]"
+                            : "bg-[var(--ofi-primary-container)] text-[var(--ofi-primary-ink)]"
+                        }`}
+                      >
+                        {isLost ? "Lost" : "Found"}
+                      </span>
+                      {report.status === "matched" && (
+                        <span className="inline-block rounded-full px-2 py-0.5 text-[11px] font-medium bg-[var(--ofi-warning-container)] text-[var(--ofi-warning-ink)]">
+                          Match
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-3 py-2.5 align-middle max-w-[12rem] text-xs text-[var(--ofi-stone)]">
                     <span className="inline-flex items-center gap-1 truncate max-w-full">
                       <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span className="truncate">{report.locationArea}</span>
-                    </span>
-                  </td>
-                  <td className="px-3 py-2.5 align-middle whitespace-nowrap">
-                    <span
-                      className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                        report.status === "recovered"
-                          ? "bg-[var(--ofi-success-container)] text-[var(--ofi-success-ink)]"
-                          : report.status === "matched"
-                            ? "bg-[var(--ofi-warning-container)] text-[var(--ofi-warning-ink)]"
-                            : "bg-[var(--ofi-oat)] text-[var(--ofi-stone)]"
-                      }`}
-                    >
-                      {report.status === "recovered"
-                        ? "Returned"
-                        : report.status === "matched"
-                          ? "Potential match"
-                          : "Active"}
                     </span>
                   </td>
                   <td className="px-3 py-2.5 align-middle whitespace-nowrap text-xs text-[var(--ofi-ink)] tabular-nums">

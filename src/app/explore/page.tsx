@@ -362,15 +362,12 @@ function ExploreContent() {
     <div className="w-full px-4 sm:px-6 lg:px-10 py-8 space-y-6">
       <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[var(--ofi-border)] pb-6">
         <div className="space-y-1">
-          <span className="text-xs font-medium uppercase tracking-wider text-[var(--ofi-secondary-ink)]">
-            Community ledger
-          </span>
           <h1 className="font-serif text-[30px] lg:text-[38px] font-medium tracking-tight text-[var(--ofi-ink)]">
-            Browse lost &amp; found items
+            Browse items
           </h1>
           <p className="text-sm text-[var(--ofi-stone)]">
-            Spot your item? Select <strong>This is mine</strong> to answer the
-            verification questions and recover it.
+            Click <strong>This is mine</strong> on a Found item or{" "}
+            <strong>I found this</strong> on a Lost post.
           </p>
         </div>
 
@@ -540,9 +537,9 @@ function ExploreContent() {
           role="status"
           aria-busy="true"
           aria-label="Loading reported items"
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"
+          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
         >
-          {[1, 2, 3, 4, 5, 6].map((i) => (
+          {[1, 2, 3].map((i) => (
             <div key={i} className="h-80 ofi-card animate-pulse" />
           ))}
         </div>
@@ -582,7 +579,7 @@ function ExploreContent() {
               )}
             />
           ) : (
-            <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 list-none m-0 p-0">
+            <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 list-none m-0 p-0">
               {filtered.map((report) => (
                 <li key={report.id} className="min-w-0">
                   <CaseCard

@@ -3,10 +3,10 @@
 /**
  * @module components/CaseCard
  * Theme-aware editorial card displaying a Lost or Found report summary,
- * extracted attributes, location, date, and optional contextual action slot.
+ * primary visual tags, location, listing timestamp, and direct action slot.
  */
 import React from "react";
-import { Calendar, CheckCircle2, Clock, Lock, MapPin, Tag } from "lucide-react";
+import { CheckCircle2, Clock, Lock, MapPin, Tag } from "lucide-react";
 import type { ItemReport } from "@/types";
 import { formatListingTimestamp } from "@/utils/validation";
 
@@ -22,18 +22,6 @@ export const CaseCard = React.memo(function CaseCard({
   const isLost = report.type === "lost";
   const listedIso = report.createdAt || report.eventDate;
   const formattedListedAt = formatListingTimestamp(report.createdAt, report.eventDate);
-  const formattedEventDate = (() => {
-    try {
-      return new Date(report.eventDate).toLocaleString("en-US", {
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      });
-    } catch {
-      return report.eventDate;
-    }
-  })();
 
   const statusBadge =
     report.status === "recovered"
@@ -48,13 +36,9 @@ export const CaseCard = React.memo(function CaseCard({
             cls: "bg-[var(--ofi-warning-container)] text-[var(--ofi-warning-ink)]",
             icon: null,
           }
-        : {
-            label: "Active",
-            cls: "bg-[var(--ofi-oat)] text-[var(--ofi-stone)]",
-            icon: null,
-          };
+        : null;
 
-  const StatusIcon = statusBadge.icon;
+  const StatusIcon = statusBadge?.icon;
 
   const chips = [
     ...report.extractedAttributes.colors,
@@ -62,10 +46,10 @@ export const CaseCard = React.memo(function CaseCard({
     ...report.extractedAttributes.distinguishingMarks,
   ]
     .filter((v) => v && v.toLowerCase() !== "unknown")
-    .slice(0, 4);
+    .slice(0, 3);
 
   return (
-    <article className="h-full ofi-card overflow-hidden transition-colors hover:border-[var(--ofi-outline)] flex flex-col">
+    <article className="h-full ofi-card overflow-hidden transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--ofi-outline)] flex flex-col">
       <div className="relative h-44 bg-[var(--ofi-oat-low)] border-b border-[var(--ofi-border)] flex items-center justify-center overflow-hidden">
         {report.imageUrl ? (
           <img
@@ -79,7 +63,7 @@ export const CaseCard = React.memo(function CaseCard({
           <div className="text-center px-4 text-[var(--ofi-stone)]">
             <Tag className="h-6 w-6 mx-auto mb-1 opacity-70" aria-hidden="true" />
             <span className="text-[11px] font-mono uppercase tracking-wider">
-              No photo provided
+              No photo
             </span>
           </div>
         )}
@@ -94,17 +78,15 @@ export const CaseCard = React.memo(function CaseCard({
           >
             {isLost ? "Lost" : "Found"}
           </span>
-          <span
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium ${statusBadge.cls}`}
-          >
-            {StatusIcon && <StatusIcon className="h-3 w-3" aria-hidden="true" />}
-            <span>{statusBadge.label}</span>
-          </span>
+          {statusBadge && (
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium ${statusBadge.cls}`}
+            >
+              {StatusIcon && <StatusIcon className="h-3 w-3" aria-hidden="true" />}
+              <span>{statusBadge.label}</span>
+            </span>
+          )}
         </div>
-
-        <span className="absolute top-3 right-3 rounded-[4px] bg-[var(--ofi-surface)]/95 border border-[var(--ofi-border)] px-2 py-0.5 text-[11px] font-mono text-[var(--ofi-stone)] tabular-nums">
-          {report.caseNumber || `REF-${report.id.slice(0, 4).toUpperCase()}`}
-        </span>
       </div>
 
       <div className="p-4 flex-1 flex flex-col gap-3">
@@ -149,16 +131,9 @@ export const CaseCard = React.memo(function CaseCard({
             {report.type === "found" && (
               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--ofi-success-ink)]">
                 <Lock className="h-3 w-3" aria-hidden="true" />
-                <span>Clues sealed</span>
+                <span>Protected</span>
               </span>
             )}
-          </div>
-          <div className="flex items-center gap-1.5 text-[11px] text-[var(--ofi-stone)] tabular-nums">
-            <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
-            <span>
-              {isLost ? "Lost" : "Found"}:{" "}
-              <time dateTime={report.eventDate}>{formattedEventDate}</time>
-            </span>
           </div>
         </div>
 

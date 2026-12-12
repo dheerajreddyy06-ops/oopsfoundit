@@ -87,7 +87,7 @@ export const RATE_LIMITS = {
 } as const;
 
 export const PAGINATION = {
-  explorePageSize: envInt("EXPLORE_PAGE_SIZE", 24),
+  explorePageSize: envInt("EXPLORE_PAGE_SIZE", 8),
   searchDebounceMs: envInt("SEARCH_DEBOUNCE_MS", 200),
   recentPreviewCount: envInt("RECENT_PREVIEW_COUNT", 3),
   dashboardNotificationPreview: envInt("DASHBOARD_NOTIF_PREVIEW", 4),

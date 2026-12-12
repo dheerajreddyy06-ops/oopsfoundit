@@ -70,7 +70,7 @@ export interface ActiveVerificationState {
 export const INITIAL_CHAT_MESSAGE: ChatMessage = {
   id: "detective-welcome",
   role: "assistant",
-  text: "Hi! Anyone can list a lost or found item with 2+ secret questions, and anyone who lost it can answer those questions right here to recover it—no account switching required. Describe what happened or attach a photo below.",
+  text: "Tell me what you lost or found (or upload a photo) — I'll post it, match items, or verify ownership right here.",
 };
 
 export const CHAT_QUICK_PROMPTS = [

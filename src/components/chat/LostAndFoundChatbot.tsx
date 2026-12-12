@@ -515,7 +515,7 @@ export function LostAndFoundChatbot({
               Detective Assistant
             </h2>
             <p className="text-[11px] text-[var(--ofi-stone)] truncate">
-              Report Lost or Found items · Verify &amp; recover in chat
+              Post, match, or verify items in chat
             </p>
           </div>
         </div>
@@ -537,7 +537,7 @@ export function LostAndFoundChatbot({
         role="log"
         aria-live="polite"
         aria-label="Detective chat messages"
-        className="flex flex-col gap-3 min-h-[16rem] max-h-[28rem] overflow-y-auto pr-1"
+        className="flex flex-col gap-3 min-h-[10rem] max-h-[24rem] overflow-y-auto pr-1"
       >
         {messages.map((msg) => {
           const isUser = msg.role === "user";
@@ -705,7 +705,7 @@ export function LostAndFoundChatbot({
       />
 
       <p className="text-[11px] text-[var(--ofi-stone)] flex items-center justify-between gap-2">
-        <span>Approximate answers accepted · No auto-approval</span>
+        <span>Approximate answers accepted</span>
         <span className="font-mono text-[var(--ofi-primary-ink)] font-medium shrink-0">
           {reports.length} listed
         </span>

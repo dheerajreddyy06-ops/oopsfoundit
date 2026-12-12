@@ -209,13 +209,15 @@ export function Navbar() {
 
           {user ? (
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 min-h-[44px] rounded-[6px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] px-3 text-xs font-medium text-[var(--ofi-ink)]">
-                <UserCheck
-                  className="h-3.5 w-3.5 text-[var(--ofi-success)] shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="max-w-[150px] truncate">{demoDisplayLabel}</span>
-              </span>
+              {!user.isDemo && (
+                <span className="inline-flex items-center gap-1.5 min-h-[44px] rounded-[6px] border border-[var(--ofi-border)] bg-[var(--ofi-surface)] px-3 text-xs font-medium text-[var(--ofi-ink)]">
+                  <UserCheck
+                    className="h-3.5 w-3.5 text-[var(--ofi-success)] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="max-w-[150px] truncate">{demoDisplayLabel}</span>
+                </span>
+              )}
               <button
                 type="button"
                 onClick={() => void signOut()}

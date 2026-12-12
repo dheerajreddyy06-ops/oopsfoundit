@@ -68,13 +68,12 @@ export default function RootLayout({
               name="Oops! Found It"
               legalName="Oops! Found It"
               year={2026}
-              description="AI-assisted lost and found connecting owners and finders privately with human-confirmed verification."
-              status="AI advisory active · Human verification required"
+              description="Private AI matching and verified item recovery."
               navLabel="Footer navigation"
               className="mt-12 border-t border-[var(--ofi-border)]"
               columns={[
                 {
-                  title: "Platform",
+                  title: "Navigate",
                   links: [
                     { label: "Browse items", href: "/explore" },
                     { label: "Report lost item", href: "/report/lost" },
@@ -85,16 +84,8 @@ export default function RootLayout({
                   title: "Workspace",
                   links: [
                     { label: "Dashboard", href: "/dashboard" },
-                    { label: "Sign in / Demo", href: "/auth" },
                     { label: "Tutorial", href: "/tutorial" },
-                  ],
-                },
-                {
-                  title: "Safety",
-                  links: [
-                    { label: "Quick walkthrough", href: "/tutorial#demo-guide-heading" },
-                    { label: "Approximate answers", href: "/tutorial#rules-heading" },
-                    { label: "Manual approval gate", href: "/tutorial#real-guide-heading" },
+                    { label: "Sign in / Demo", href: "/auth" },
                   ],
                 },
               ]}
